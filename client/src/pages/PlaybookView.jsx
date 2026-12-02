@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, Edit3, Loader2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Clock, Copy, Edit3, Loader2 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../AuthContext';
-import { Button, Card, Pill } from '../components/ui';
+import AgentPanel from '../components/AgentPanel';
+import { Button, Card, Pill, useToast } from '../components/ui';
 import {
   getBlockLabel,
   getTagLabel,
@@ -14,10 +15,13 @@ import {
 export default function PlaybookView() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
 
   const [playbook, setPlaybook] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [forking, setForking] = useState(false);
 
   const loadPlaybook = useCallback(async () => {
     setLoading(true);
@@ -35,6 +39,26 @@ export default function PlaybookView() {
   useEffect(() => {
     loadPlaybook();
   }, [loadPlaybook]);
+
+  async function handleFork() {
+    if (!playbook?._id || forking) return;
+    setForking(true);
+    try {
+      const res = await api.post(`/playbooks/${playbook._id}/fork`);
+      const newId = res.data?.playbook?._id;
+      showToast('Created your private version.', 'success');
+      if (newId) {
+        navigate(`/playbooks/${newId}`);
+      }
+    } catch (err) {
+      showToast(
+        err.response?.data?.error || 'Unable to create your version of this playbook.',
+        'error'
+      );
+    } finally {
+      setForking(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -102,6 +126,25 @@ export default function PlaybookView() {
               </span>
             </div>
 
+            {playbook.forkedFrom?.title && (
+              <p className="text-sm text-[var(--muted)]">
+                Forked from{' '}
+                {playbook.forkedFrom.canView && playbook.forkedFrom._id ? (
+                  <Link
+                    to={`/playbooks/${playbook.forkedFrom._id}`}
+                    className="font-medium text-[var(--accent)] hover:underline"
+                  >
+                    {playbook.forkedFrom.title}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-[var(--text)]">
+                    {playbook.forkedFrom.title}
+                  </span>
+                )}{' '}
+                by {playbook.forkedFrom.author?.name || 'Teacher'}
+              </p>
+            )}
+
             {playbook.tags?.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {playbook.tags.map((item) => (
@@ -162,7 +205,7 @@ export default function PlaybookView() {
           </section>
         </div>
 
-        <aside className="w-full lg:w-72 shrink-0 space-y-4">
+        <aside className="w-full lg:w-96 shrink-0 space-y-4">
           <Card className="space-y-4">
             <h2>Playbook details</h2>
             <dl className="space-y-2.5 text-sm">
@@ -190,7 +233,7 @@ export default function PlaybookView() {
               </div>
             </dl>
 
-            {isOwner && (
+            {isOwner ? (
               <div className="pt-2 border-t border-[var(--border)]">
                 <Link to={`/playbooks/${playbook._id}/edit`} className="block">
                   <Button variant="primary" className="w-full">
@@ -199,8 +242,35 @@ export default function PlaybookView() {
                   </Button>
                 </Link>
               </div>
+            ) : (
+              playbook.visibility === 'shared' && (
+                <div className="pt-2 border-t border-[var(--border)]">
+                  <Button
+                    variant="primary"
+                    loading={forking}
+                    onClick={handleFork}
+                    className="w-full"
+                  >
+                    <Copy className="w-4 h-4" aria-hidden="true" />
+                    Make my version
+                  </Button>
+                </div>
+              )
             )}
           </Card>
+
+          {isOwner ? (
+            <AgentPanel playbook={playbook} onPlaybookUpdated={setPlaybook} />
+          ) : (
+            playbook.visibility === 'shared' && (
+              <Card className="space-y-2">
+                <h2>Adapt with AI</h2>
+                <p className="text-[13px] text-[var(--muted)]">
+                  Click Make my version to create your own private copy and adapt this lesson with AI.
+                </p>
+              </Card>
+            )
+          )}
         </aside>
       </div>
     </div>

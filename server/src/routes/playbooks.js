@@ -1,10 +1,10 @@
 const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
-const sanitizeHtml = require('sanitize-html');
 const Playbook = require('../models/Playbook');
 const { BLOCK_TYPES, TAG_TYPES } = require('../models/Playbook');
 const authMiddleware = require('../middleware/auth');
+const { sanitizeBlockHtml, stripHtml } = require('../utils/sanitize');
 
 const router = express.Router();
 
@@ -14,38 +14,8 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const ALLOWED_HTML_TAGS = ['p', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li', 'a'];
-
-function sanitizeBlockHtml(raw) {
-  if (!raw) return '';
-  return sanitizeHtml(String(raw), {
-    allowedTags: ALLOWED_HTML_TAGS,
-    allowedAttributes: {
-      a: ['href', 'rel', 'target'],
-    },
-    allowedSchemes: ['http', 'https', 'mailto'],
-    allowedStyles: {},
-    transformTags: {
-      a: (tagName, attribs) => ({
-        tagName: 'a',
-        attribs: {
-          ...(attribs.href ? { href: attribs.href } : {}),
-          rel: 'noopener noreferrer',
-          target: '_blank',
-        },
-      }),
-    },
-  }).trim();
-}
-
 function sanitizeBlockLabel(raw) {
-  if (!raw) return '';
-  return sanitizeHtml(String(raw), {
-    allowedTags: [],
-    allowedAttributes: {},
-  })
-    .trim()
-    .slice(0, 60);
+  return stripHtml(raw).slice(0, 60);
 }
 
 function sanitizeBlocks(rawBlocks) {
@@ -82,12 +52,40 @@ function sanitizeTags(rawTags) {
   return [...new Set(valid)];
 }
 
-function formatPlaybook(doc, forkCount = 0) {
-  const obj = doc.toObject ? doc.toObject() : doc;
+function formatForkedFrom(orig, requesterId) {
+  if (!orig || typeof orig !== 'object' || !orig.title) return null;
+  const origAuthorId = orig.author?._id?.toString() || orig.author?.toString();
+  const canView = orig.visibility === 'shared' || origAuthorId === requesterId;
+  const authorName = orig.author?.name || 'Teacher';
+
+  if (canView) {
+    return {
+      _id: orig._id,
+      title: orig.title,
+      author: { name: authorName },
+      canView: true,
+    };
+  }
+
   return {
+    title: orig.title,
+    author: { name: authorName },
+    canView: false,
+  };
+}
+
+function formatPlaybook(doc, forkCount = 0, requesterId = null) {
+  const obj = doc.toObject ? doc.toObject() : doc;
+  const formatted = {
     ...obj,
     forkCount,
   };
+
+  if (requesterId !== null && obj.forkedFrom && typeof obj.forkedFrom === 'object') {
+    formatted.forkedFrom = formatForkedFrom(obj.forkedFrom, requesterId);
+  }
+
+  return formatted;
 }
 
 // GET /api/playbooks
@@ -219,10 +217,13 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Playbook not found.' });
     }
 
-    const playbook = await Playbook.findById(id).populate(
-      'author',
-      'name subject gradeLevel'
-    );
+    const playbook = await Playbook.findById(id)
+      .populate('author', 'name subject gradeLevel')
+      .populate({
+        path: 'forkedFrom',
+        select: 'title author visibility',
+        populate: { path: 'author', select: 'name' },
+      });
 
     if (!playbook) {
       return res.status(404).json({ error: 'Playbook not found.' });
@@ -235,7 +236,7 @@ router.get('/:id', async (req, res) => {
 
     const forkCount = await Playbook.countDocuments({ forkedFrom: playbook._id });
 
-    return res.json({ playbook: formatPlaybook(playbook, forkCount) });
+    return res.json({ playbook: formatPlaybook(playbook, forkCount, req.user.id) });
   } catch (err) {
     console.error('Get playbook error:', err.message);
     return res.status(500).json({ error: 'Unable to load playbook.' });
@@ -309,16 +310,93 @@ router.put('/:id', async (req, res) => {
 
     await playbook.save();
 
-    const populated = await Playbook.findById(playbook._id).populate(
-      'author',
-      'name subject gradeLevel'
-    );
+    const populated = await Playbook.findById(playbook._id)
+      .populate('author', 'name subject gradeLevel')
+      .populate({
+        path: 'forkedFrom',
+        select: 'title author visibility',
+        populate: { path: 'author', select: 'name' },
+      });
     const forkCount = await Playbook.countDocuments({ forkedFrom: playbook._id });
 
-    return res.json({ playbook: formatPlaybook(populated, forkCount) });
+    return res.json({ playbook: formatPlaybook(populated, forkCount, req.user.id) });
   } catch (err) {
     console.error('Update playbook error:', err.message);
     return res.status(500).json({ error: 'Unable to update playbook.' });
+  }
+});
+
+// POST /api/playbooks/:id/fork
+// "Make my version": copy a shared playbook to current user's private playbooks.
+router.post('/:id/fork', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ error: 'Playbook not found.' });
+    }
+
+    const original = await Playbook.findById(id);
+    if (!original) {
+      return res.status(404).json({ error: 'Playbook not found.' });
+    }
+
+    const originalOwnerId = original.author.toString();
+    if (original.visibility === 'private' && originalOwnerId !== req.user.id) {
+      return res.status(403).json({ error: 'This playbook is private.' });
+    }
+
+    if (originalOwnerId === req.user.id) {
+      return res.status(400).json({
+        error: 'You already own this playbook. You can edit it directly.',
+      });
+    }
+
+    const copiedBlocks = (original.blocks || []).map((block) => {
+      const copy = {
+        id: crypto.randomUUID(),
+        type: block.type,
+        label: block.type === 'custom' ? block.label || '' : '',
+        content: block.content || '',
+        durationMin: Number(block.durationMin) || 0,
+      };
+      if (block.type === 'resource' && block.resource) {
+        copy.resource = {
+          source: block.resource.source || '',
+          unit: block.resource.unit || '',
+          pages: block.resource.pages || '',
+          note: block.resource.note || '',
+          link: block.resource.link || '',
+        };
+      }
+      return copy;
+    });
+
+    const forked = await Playbook.create({
+      title: original.title,
+      author: req.user.id,
+      forkedFrom: original._id,
+      subject: original.subject,
+      gradeLevel: original.gradeLevel,
+      tags: Array.isArray(original.tags) ? [...original.tags] : [],
+      visibility: 'private',
+      ownContentConfirmed: false,
+      blocks: copiedBlocks,
+    });
+
+    const populated = await Playbook.findById(forked._id)
+      .populate('author', 'name subject gradeLevel')
+      .populate({
+        path: 'forkedFrom',
+        select: 'title author visibility',
+        populate: { path: 'author', select: 'name' },
+      });
+
+    return res.status(201).json({
+      playbook: formatPlaybook(populated, 0, req.user.id),
+    });
+  } catch (err) {
+    console.error('Fork playbook error:', err.message);
+    return res.status(500).json({ error: 'Unable to create your version of this playbook.' });
   }
 });
 
