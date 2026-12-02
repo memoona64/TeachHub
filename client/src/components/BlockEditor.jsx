@@ -64,7 +64,7 @@ function ToolbarButton({ active = false, disabled = false, onClick, label, child
   );
 }
 
-function RichTextBlockEditor({ value, onChange, ariaLabel }) {
+export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const lastEmittedRef = useRef(normalizeBlockContentToHtml(value));

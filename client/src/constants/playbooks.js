@@ -1,3 +1,5 @@
+import DOMPurify from 'dompurify';
+
 export const BLOCK_TYPE_OPTIONS = [
   { value: 'objective', label: 'Objective' },
   { value: 'hook', label: 'Hook' },
@@ -61,4 +63,29 @@ export function normalizeBlockContentToHtml(raw) {
       return `<p>${escaped}</p>`;
     })
     .join('');
+}
+
+export function sanitizeBlockHtmlForView(raw) {
+  const html = normalizeBlockContentToHtml(raw);
+  if (!html) return '';
+
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A') {
+      const href = node.getAttribute('href') || '';
+      if (!/^(https?:\/\/|mailto:)/i.test(href)) {
+        node.removeAttribute('href');
+      }
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
+  const clean = DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li', 'a'],
+    ALLOWED_ATTR: ['href', 'rel', 'target'],
+    ALLOW_DATA_ATTR: false,
+  });
+
+  DOMPurify.removeHook('afterSanitizeAttributes');
+  return clean;
 }

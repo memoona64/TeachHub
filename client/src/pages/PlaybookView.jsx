@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import DOMPurify from 'dompurify';
 import { ArrowLeft, Clock, Edit3, Loader2 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../AuthContext';
@@ -9,34 +8,8 @@ import {
   getBlockLabel,
   getTagLabel,
   getTotalDurationMin,
-  normalizeBlockContentToHtml,
+  sanitizeBlockHtmlForView,
 } from '../constants/playbooks';
-
-function sanitizeBlockContent(raw) {
-  const html = normalizeBlockContentToHtml(raw);
-  if (!html) return '';
-
-  const purifier = DOMPurify;
-  purifier.addHook('afterSanitizeAttributes', (node) => {
-    if (node.tagName === 'A') {
-      const href = node.getAttribute('href') || '';
-      if (!/^(https?:\/\/|mailto:)/i.test(href)) {
-        node.removeAttribute('href');
-      }
-      node.setAttribute('target', '_blank');
-      node.setAttribute('rel', 'noopener noreferrer');
-    }
-  });
-
-  const clean = purifier.sanitize(html, {
-    ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li', 'a'],
-    ALLOWED_ATTR: ['href', 'rel', 'target'],
-    ALLOW_DATA_ATTR: false,
-  });
-
-  purifier.removeHook('afterSanitizeAttributes');
-  return clean;
-}
 
 export default function PlaybookView() {
   const { id } = useParams();
@@ -154,7 +127,7 @@ export default function PlaybookView() {
               </Card>
             ) : (
               playbook.blocks.map((block, index) => {
-                const sanitizedHtml = sanitizeBlockContent(block.content);
+                const sanitizedHtml = sanitizeBlockHtmlForView(block.content);
                 return (
                   <Card
                     key={block.id || index}
