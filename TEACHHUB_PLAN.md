@@ -120,6 +120,7 @@ VITE_API_URL=http://localhost:5000
 {
   playbook: ObjectId,   // original
   fork: ObjectId,       // contributor's version
+  proposedBlocksSnapshot: [Block], // captured at PR creation; used for review, merge, and variant
   author: ObjectId,     // who suggested
   message: String,
   status: 'open' | 'merged' | 'saved-as-variant' | 'declined',
@@ -230,7 +231,7 @@ Upload tab (optional phase): DOCX or PDF, max 5 MB. Extract text on the server, 
 ## 9. Books and worksheets
 
 - **Do not** allow uploading book pages or third-party content.
-- Add a block type **resource** (source, unit, pages, note, optional link). UI helper text: "Only upload files you created yourself. Do not upload book pages; add a reference instead."
+- Add a block type **resource** (source, unit, pages, note, optional link). UI helper text: "Add a reference only. Do not upload or paste book pages."
 - A teacher's **own** worksheet may be attached to a block (PDF/DOCX/PNG/JPG, max 5 MB) only with the "This is my own" checkbox. (Optional phase.)
 
 ## 10. UI and design system
@@ -300,13 +301,14 @@ Tone: clear, respectful, direct. No "Awesome!" or "Oops!".
 | 3 | Import plan (paste) and Import Agent, with cache | Pasted plan becomes blocks, can be edited and saved as private |
 | 4 | Fork ("Make my version") | Forked copy shows "Forked from" with original author |
 | 5 | Differentiation Agent and Adapt with AI panel | Suggestions appear; Accept/Reject works; original unchanged until accepted |
-| 6 | Pull requests, DiffView, PR Review Agent, merge / variant | Merge updates the original; only original author can merge |
-| 7 | Resource reference block | Resource block saves and displays correctly |
-| 8 | Seed script (10-20 demo playbooks across a mix of grades and subjects), empty/loading/error states, polish | Demo flow runs with no empty pages |
-| 9 | Deploy to Vercel and Render | Live link works end to end |
+| 6 | Pull requests, DiffView (matched by block id / sourceBlockId), PR Review Agent, merge / variant | Merge updates the original; only the original author can merge or save as variant; third users cannot view a PR |
+| 6b | Improvements inbox (Received / Sent), Variants card and "Improved with help from" credit on the original playbook, read-only variant view | A third user sees variants and contributors on a Shared playbook; open or declined requests are never shown to others |
+| 7 | Resource reference block (editor, view, fork/PR/merge, diff, variant view, link validation, AI-safe) | Resource block survives fork, PR and merge; only http/https links are accepted |
+| 8 | Delete playbook (with confirmation), AI rate limit per user, privacy note on Import and Adapt, contribution note on Suggest an improvement, "Your version" label on forks, seed script (10-20 demo playbooks across a mix of grades and subjects, safe to run twice), empty/loading/error states, helmet and CORS | Demo flow runs with no empty pages; AI calls are limited per user; deleting asks for confirmation |
+| 9 | Deploy to Vercel (client/vercel.json SPA rewrite) and Render (all env vars), Atlas network access | Live link works end to end; refreshing any page does not return 404 |
 | Optional | DOCX/PDF upload, own-worksheet attachment | Uploaded file text appears in Import plan |
 
-If time is short, skip Phase 7 and the optional phase.
+
 
 ## 12. Quality checklist
 

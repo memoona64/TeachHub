@@ -160,6 +160,9 @@ export default function AgentPanel({ playbook, onPlaybookUpdated }) {
       <p className="text-[13px] text-[var(--muted)]">
         AI only drafts suggestions. Nothing changes without your approval.
       </p>
+      <p className="text-[13px] text-[var(--muted)]">
+        Don't include student names or personal information.
+      </p>
 
       <form onSubmit={handleGenerate} className="space-y-4">
         <div className="flex flex-col gap-1.5">
@@ -279,7 +282,9 @@ export default function AgentPanel({ playbook, onPlaybookUpdated }) {
                         }
                         className="min-h-[44px] px-2.5 py-1.5 text-sm bg-[var(--card)] text-[var(--text)] border border-[var(--border)] rounded-[8px]"
                       >
-                        {BLOCK_TYPE_OPTIONS.filter((opt) => opt.value !== 'custom').map((opt) => (
+                        {BLOCK_TYPE_OPTIONS.filter(
+                          (opt) => opt.value !== 'custom' && opt.value !== 'resource'
+                        ).map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>

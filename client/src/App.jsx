@@ -1,13 +1,16 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './AuthContext';
-import { ToastProvider } from './components/ui';
+import { Button, Card, ToastProvider } from './components/ui';
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import ImportPlan from './pages/ImportPlan';
+import Improvements from './pages/Improvements';
 import Login from './pages/Login';
 import PlaybookEditor from './pages/PlaybookEditor';
+import PlaybookVariant from './pages/PlaybookVariant';
 import PlaybookView from './pages/PlaybookView';
+import PullRequestReview from './pages/PullRequestReview';
 
 function FullScreenLoader() {
   return (
@@ -32,6 +35,20 @@ function PublicOnlyRoute({ children }) {
   if (loading) return <FullScreenLoader />;
   if (user) return <Navigate to="/" replace />;
   return children;
+}
+
+function NotFound() {
+  return (
+    <Card className="py-12 text-center space-y-4">
+      <h1>Page not found</h1>
+      <p className="text-[15px] text-[var(--muted)]">
+        This page may have moved or is no longer available.
+      </p>
+      <Link to="/" className="inline-block">
+        <Button variant="secondary">Browse playbooks</Button>
+      </Link>
+    </Card>
+  );
 }
 
 export default function App() {
@@ -73,6 +90,14 @@ export default function App() {
               }
             />
             <Route
+              path="/playbooks/:id/variants/:prId"
+              element={
+                <ProtectedRoute>
+                  <PlaybookVariant />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/playbooks/:id"
               element={
                 <ProtectedRoute>
@@ -96,7 +121,30 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route
+              path="/improvements"
+              element={
+                <ProtectedRoute>
+                  <Improvements />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/pull-requests/:id"
+              element={
+                <ProtectedRoute>
+                  <PullRequestReview />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <ProtectedRoute>
+                  <NotFound />
+                </ProtectedRoute>
+              }
+            />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

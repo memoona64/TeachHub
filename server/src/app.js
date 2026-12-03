@@ -1,13 +1,17 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth');
 const playbookRoutes = require('./routes/playbooks');
 const agentRoutes = require('./routes/agents');
+const pullRequestRoutes = require('./routes/pullRequests');
 
 const app = express();
 
+app.use(helmet());
 app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
@@ -23,6 +27,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/playbooks', playbookRoutes);
 app.use('/api/agents', agentRoutes);
+app.use('/api/pull-requests', pullRequestRoutes);
 
 const PORT = process.env.PORT || 5000;
 

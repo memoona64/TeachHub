@@ -2,15 +2,18 @@ const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const authMiddleware = require('../middleware/auth');
+const aiRateLimit = require('../middleware/aiRateLimit');
 const Playbook = require('../models/Playbook');
+const PullRequest = require('../models/PullRequest');
 const { BLOCK_TYPES } = require('../models/Playbook');
 const cache = require('../services/cache');
 const { askAI } = require('../services/aiClient');
 const { sanitizeBlockHtml, stripHtml } = require('../utils/sanitize');
+const { normalizeResource } = require('../utils/resource');
 
 const router = express.Router();
 
-router.use(authMiddleware);
+router.use(authMiddleware, aiRateLimit);
 
 const MAX_INPUT_CHARS = 8000;
 const IMPORT_ALLOWED_TYPES = [
@@ -24,9 +27,10 @@ const IMPORT_ALLOWED_TYPES = [
 ];
 
 const IMPORT_SYSTEM_PROMPT = `You will receive a teacher's lesson plan as plain text.
-Return ONLY valid JSON: { "title": "", "blocks": [ { "type": "", "content": "", "durationMin": 0 } ] }
+Return ONLY valid JSON: { "title": "", "blocks": [ { "type": "", "content": "", "durationMin": 0, "resource": { "source": "", "unit": "", "pages": "", "note": "", "link": "" } } ] }
 Allowed types: objective, hook, activity, focus-reset, thinking-check, resource, classroom-note.
-If the text mentions a book, unit or page, create a "resource" block with that reference only. Do not copy book content.
+If the text mentions a book, unit or page, create a "resource" block and put only its reference in the resource fields. Never quote, copy, or paraphrase book pages. Do not put book text in "content". Do not invent missing reference details or links; use empty strings when unavailable.
+Resource links, when explicitly provided, must use http or https.
 Do not add, remove or rewrite the teacher's ideas. Only organize them into blocks.
 If a duration is not stated, use 0.`;
 
@@ -36,14 +40,18 @@ function normalizeImportedBlocks(rawBlocks) {
   return rawBlocks
     .filter((b) => b && typeof b === 'object')
     .map((b) => {
-      const type = IMPORT_ALLOWED_TYPES.includes(b.type) ? b.type : 'activity';
+      const rawType = typeof b.type === 'string' ? b.type.trim().toLowerCase() : '';
+      const type = IMPORT_ALLOWED_TYPES.includes(rawType) ? rawType : 'activity';
       const duration = Number(b.durationMin);
-      return {
+      const block = {
         id: crypto.randomUUID(),
         type,
-        content: b.content ? String(b.content).trim() : '',
+        label: typeof b.label === 'string' ? stripHtml(b.label).slice(0, 60) : '',
+        content: type === 'resource' ? '' : sanitizeBlockHtml(b.content),
         durationMin: Number.isFinite(duration) && duration >= 0 ? Math.round(duration) : 0,
       };
+      if (type === 'resource') block.resource = normalizeResource(b.resource);
+      return block;
     });
 }
 
@@ -101,6 +109,7 @@ Rules:
 - For "focus-chunks": split long activities into chunks of 5-7 minutes and add a short focus-reset move between them.
 - For "tiers": give Support, Core and Challenge versions of each activity.
 - For "thinking-first": add tasks that require student reasoning without AI, such as error-spotting, explain-your-steps, or a live class discussion.
+- Do not create resource blocks or copy, quote, or paraphrase book pages. Resource metadata is reference-only and must remain unchanged.
 - Match the language and grade level of the original lesson.
 - Never invent facts. These are drafts for the teacher to review.`;
 
@@ -108,7 +117,12 @@ function normalizeDifferentiateSuggestions(rawSuggestions) {
   if (!Array.isArray(rawSuggestions)) return [];
 
   return rawSuggestions
-    .filter((s) => s && typeof s === 'object')
+    .filter(
+      (s) =>
+        s &&
+        typeof s === 'object' &&
+        String(s.type || '').trim().toLowerCase() !== 'resource'
+    )
     .map((s) => {
       const type = BLOCK_TYPES.includes(s.type) ? s.type : 'activity';
       const duration = Number(s.durationMin);
@@ -165,8 +179,9 @@ router.post('/differentiate', async (req, res) => {
     const serializedBlocks = playbook.blocks.map((b) => ({
       blockId: b.id,
       type: b.type,
-      ...(b.type === 'custom' && b.label ? { label: b.label } : {}),
-      content: stripHtml(b.content),
+      ...(b.label ? { label: b.label } : {}),
+      ...(b.type === 'resource' ? { resource: normalizeResource(b.resource) } : {}),
+      content: b.type === 'resource' ? '' : stripHtml(b.content),
       durationMin: b.durationMin || 0,
     }));
 
@@ -214,6 +229,95 @@ router.post('/differentiate', async (req, res) => {
     const status = err.statusCode || 500;
     return res.status(status).json({
       error: err.message || 'Unable to generate suggestions right now.',
+    });
+  }
+});
+
+const REVIEW_PR_SYSTEM_PROMPT = `You are a reviewer comparing two versions of a lesson playbook.
+Return ONLY valid JSON:
+{ "summary": "", "changes": [ { "blockId": "", "change": "" } ],
+  "objectivesIntact": true, "pacingNote": "",
+  "recommendation": "merge | save-as-variant | needs-discussion", "reason": "" }
+Check: (1) are the learning objectives still covered, (2) does total duration stay reasonable, (3) what is genuinely new.
+Treat resource blocks as reference metadata only. Never quote or reproduce external book content.
+Be honest and brief. The author makes the final decision.`;
+
+// POST /api/agents/review-pr
+router.post('/review-pr', async (req, res) => {
+  try {
+    const { pullRequestId } = req.body || {};
+    if (!pullRequestId || !mongoose.Types.ObjectId.isValid(pullRequestId)) {
+      return res.status(400).json({ error: 'A valid improvement ID is required.' });
+    }
+
+    const pr = await PullRequest.findById(pullRequestId)
+      .populate('playbook', 'title author blocks')
+      .populate('fork', 'author')
+      .populate('author', 'name');
+    if (!pr) return res.status(404).json({ error: 'Improvement not found.' });
+
+    const originalOwnerId = pr.playbook.author?.toString();
+    const forkOwnerId = pr.fork.author?.toString();
+    const contributorId = pr.author?._id?.toString() || pr.author?.toString();
+    if (req.user.id !== originalOwnerId && req.user.id !== forkOwnerId && req.user.id !== contributorId) {
+      return res.status(403).json({ error: 'You cannot review this improvement.' });
+    }
+
+    const serializeReviewBlock = (block) => ({
+      blockId: block.id,
+      type: block.type,
+      ...(block.label ? { label: block.label } : {}),
+      ...(block.type === 'resource' ? { resource: normalizeResource(block.resource) } : {}),
+      content: block.type === 'resource' ? '' : stripHtml(block.content),
+      durationMin: block.durationMin || 0,
+    });
+    const originalBlocks = (pr.playbook.blocks || []).map(serializeReviewBlock);
+    const snapshotBlocks = Array.isArray(pr.proposedBlocksSnapshot)
+      ? pr.proposedBlocksSnapshot
+      : pr.fork.blocks || [];
+    const proposedBlocks = snapshotBlocks.map(serializeReviewBlock);
+    const payload = JSON.stringify({
+      originalBlocks,
+      proposedBlocks,
+      message: pr.message,
+    });
+    if (payload.length > MAX_INPUT_CHARS) {
+      return res.status(400).json({
+        error: `Improvement content exceeds the ${MAX_INPUT_CHARS.toLocaleString()}-character limit.`,
+      });
+    }
+
+    const cacheKey = cache.makeKey('review-pr', {
+      pullRequestId: pr._id.toString(),
+      originalBlocks,
+      proposedBlocks,
+      message: pr.message,
+    });
+    const result = await askAI(REVIEW_PR_SYSTEM_PROMPT, payload, cacheKey);
+    const validRecommendation = ['merge', 'save-as-variant', 'needs-discussion'].includes(
+      result?.recommendation
+    );
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      typeof result.summary !== 'string' ||
+      !Array.isArray(result.changes) ||
+      typeof result.objectivesIntact !== 'boolean' ||
+      typeof result.pacingNote !== 'string' ||
+      !validRecommendation ||
+      typeof result.reason !== 'string'
+    ) {
+      return res.status(502).json({ error: 'AI review did not match the expected format. Please try again.' });
+    }
+
+    pr.aiSummary = result;
+    await pr.save();
+    return res.json({ summary: result });
+  } catch (err) {
+    console.error('Review PR agent error:', err.message);
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      error: err.message || 'Unable to review this improvement right now.',
     });
   }
 });

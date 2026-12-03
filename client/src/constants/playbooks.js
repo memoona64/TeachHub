@@ -6,6 +6,7 @@ export const BLOCK_TYPE_OPTIONS = [
   { value: 'activity', label: 'Activity' },
   { value: 'focus-reset', label: 'Focus reset' },
   { value: 'thinking-check', label: 'Thinking check' },
+  { value: 'resource', label: 'Resource' },
   { value: 'classroom-note', label: 'Classroom note' },
   { value: 'custom', label: 'Custom block' },
 ];
@@ -42,6 +43,36 @@ export function getTagLabel(tag) {
 
 export function getTotalDurationMin(blocks = []) {
   return blocks.reduce((sum, block) => sum + (Number(block?.durationMin) || 0), 0);
+}
+
+export function isHttpUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function getResourceBlocksValidationError(blocks = []) {
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index];
+    if (block?.type !== 'resource') continue;
+    if (typeof block.resource?.source !== 'string' || !block.resource.source.trim()) {
+      return `Source is required for resource block ${index + 1}.`;
+    }
+    const link = block.resource.link;
+    if (
+      link !== undefined &&
+      link !== null &&
+      link !== '' &&
+      (typeof link !== 'string' || (link.trim() && !isHttpUrl(link)))
+    ) {
+      return `Link in resource block ${index + 1} must be a valid http or https URL.`;
+    }
+  }
+  return '';
 }
 
 const HTML_TAG_PATTERN = /<\/?(p|br|strong|em|u|h2|h3|ul|ol|li|a)\b/i;

@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Edit3, Loader2, Trash2 } from 'lucide-react';
 import api from '../api';
 import { RichTextBlockEditor } from '../components/BlockEditor';
+import ResourceBlock, { ResourceFields } from '../components/blocks/ResourceBlock';
 import { Button, Card, Input, Pill, useToast } from '../components/ui';
 import {
   BLOCK_TYPE_OPTIONS,
   getBlockLabel,
+  getResourceBlocksValidationError,
   getTotalDurationMin,
   normalizeBlockContentToHtml,
   sanitizeBlockHtmlForView,
@@ -32,8 +34,14 @@ export default function ImportPlan() {
   const [gradeLevel, setGradeLevel] = useState('');
   const [ownContentConfirmed, setOwnContentConfirmed] = useState(false);
   const [planText, setPlanText] = useState('');
+  const [inputTab, setInputTab] = useState('paste');
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadTruncated, setUploadTruncated] = useState(false);
   const [converting, setConverting] = useState(false);
   const [convertError, setConvertError] = useState('');
+  const fileInputRef = useRef(null);
 
   // Step 2 fields (AI draft blocks)
   const [blocks, setBlocks] = useState([]);
@@ -42,7 +50,47 @@ export default function ImportPlan() {
   // Step 3 fields
   const [visibility, setVisibility] = useState('private');
   const [saving, setSaving] = useState(false);
+  const [savingForEditor, setSavingForEditor] = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  async function uploadPlanFile(file) {
+    if (!file) return;
+    if (!/\.(docx|pdf)$/i.test(file.name)) {
+      setUploadError('Choose a DOCX or PDF file.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Files must be 5 MB or smaller.');
+      return;
+    }
+
+    setUploadError('');
+    setUploadTruncated(false);
+    setUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await api.post('/playbooks/import-file', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setPlanText(response.data.text || '');
+      setUploadTruncated(Boolean(response.data.truncated));
+      setInputTab('paste');
+      setConvertError('');
+    } catch (error) {
+      setUploadError(
+        error.response?.data?.error || 'Unable to read this file. Please try again.'
+      );
+    } finally {
+      setUploadingFile(false);
+    }
+  }
+
+  function handleUploadFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    uploadPlanFile(file);
+  }
 
   async function handleConvert(e) {
     e.preventDefault();
@@ -87,6 +135,7 @@ export default function ImportPlan() {
   }
 
   function updateDraftBlock(index, patch) {
+    setSaveError('');
     setBlocks((prev) =>
       prev.map((block, idx) => (idx === index ? { ...block, ...patch } : block))
     );
@@ -103,15 +152,27 @@ export default function ImportPlan() {
 
   function handleAcceptAll() {
     if (blocks.length === 0) return;
+    const resourceError = getResourceBlocksValidationError(blocks);
+    if (resourceError) {
+      setSaveError(resourceError);
+      return;
+    }
     setEditingIndex(null);
     setSaveError('');
     setStep(3);
   }
 
-  async function handleSavePlaybook(e) {
+  async function handleSavePlaybook(e, openEditor = false) {
     e.preventDefault();
     setSaveError('');
+    const resourceError = getResourceBlocksValidationError(blocks);
+    if (resourceError) {
+      setSaveError(resourceError);
+      setStep(2);
+      return;
+    }
     setSaving(true);
+    setSavingForEditor(openEditor);
 
     try {
       const res = await api.post('/playbooks', {
@@ -124,11 +185,16 @@ export default function ImportPlan() {
       });
       const createdId = res.data?.playbook?._id;
       showToast('Playbook saved.', 'success');
-      navigate(createdId ? `/playbooks/${createdId}` : '/my-playbooks');
+      navigate(
+        createdId
+          ? `/playbooks/${createdId}${openEditor ? '/edit' : ''}`
+          : '/my-playbooks'
+      );
     } catch (err) {
       setSaveError(err.response?.data?.error || 'Unable to save playbook.');
     } finally {
       setSaving(false);
+      setSavingForEditor(false);
     }
   }
 
@@ -184,10 +250,39 @@ export default function ImportPlan() {
       {step === 1 && (
         <form onSubmit={handleConvert} className="space-y-6">
           <Card className="space-y-5">
-            <div className="border-b border-[var(--border)] pb-3">
-              <span className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-[var(--text)] border-b-2 border-[var(--accent)] -mb-[13px]">
+            <div role="tablist" aria-label="Plan input method" className="flex gap-2 border-b border-[var(--border)]">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputTab === 'paste'}
+                onClick={() => {
+                  setInputTab('paste');
+                  setUploadError('');
+                }}
+                className={`min-h-[44px] px-3 text-sm font-medium border-b-2 ${
+                  inputTab === 'paste'
+                    ? 'border-[var(--accent)] text-[var(--text)]'
+                    : 'border-transparent text-[var(--muted)]'
+                }`}
+              >
                 Paste text
-              </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputTab === 'upload'}
+                onClick={() => {
+                  setInputTab('upload');
+                  setUploadError('');
+                }}
+                className={`min-h-[44px] px-3 text-sm font-medium border-b-2 ${
+                  inputTab === 'upload'
+                    ? 'border-[var(--accent)] text-[var(--text)]'
+                    : 'border-transparent text-[var(--muted)]'
+                }`}
+              >
+                Upload file
+              </button>
             </div>
 
             <Input
@@ -215,7 +310,8 @@ export default function ImportPlan() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
+            {inputTab === 'paste' ? (
+              <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="paste-plan-text"
@@ -237,17 +333,90 @@ export default function ImportPlan() {
                 required
                 placeholder="Paste your existing lesson plan notes, outline, or activities here..."
                 value={planText}
-                onChange={(e) => setPlanText(e.target.value)}
+                onChange={(e) => {
+                  setPlanText(e.target.value);
+                  setUploadTruncated(false);
+                }}
                 className="w-full px-3.5 py-2.5 text-[15px] bg-[var(--card)] text-[var(--text)] border border-[var(--border)] rounded-[8px] placeholder:text-[var(--muted)] focus:border-[var(--accent)] resize-y"
               />
-              <p className="text-[13px] text-[var(--muted)]">
-                Only paste plans you created yourself. Do not paste book pages; add a reference instead.
-              </p>
-            </div>
+              {uploadTruncated && (
+                <p role="status" className="text-[13px] text-[var(--warning)]">
+                  Text was shortened to 8,000 characters.
+                </p>
+              )}
+              </div>
+            ) : (
+              <div
+                className={`space-y-3 rounded-[8px] border border-dashed p-4 ${
+                  isDraggingFile
+                    ? 'border-[var(--accent)] bg-[var(--ai-bg)]'
+                    : 'border-[var(--border)]'
+                }`}
+                role="region"
+                aria-label="Upload a DOCX or PDF lesson plan"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setIsDraggingFile(true);
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setIsDraggingFile(false);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setIsDraggingFile(false);
+                  uploadPlanFile(event.dataTransfer.files?.[0]);
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".docx,.pdf"
+                  onChange={handleUploadFile}
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-label="Choose a DOCX or PDF lesson plan"
+                />
+                <p className="text-sm text-[var(--muted)]">
+                  Only upload files you created yourself. Scanned files are not supported; paste the text instead.
+                </p>
+                <p className="text-sm text-[var(--muted)]">
+                  Drop a DOCX or PDF file here, or choose one (5 MB maximum).
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={uploadingFile}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Choose file
+                </Button>
+                {uploadingFile && (
+                  <div role="status" className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    Extracting text...
+                  </div>
+                )}
+                {uploadError && (
+                  <p role="alert" className="text-sm text-[var(--error)]">
+                    {uploadError}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="text-[13px] text-[var(--muted)]">
+              Only use plans you created yourself. Do not upload or paste book pages.
+            </p>
+            <p className="text-[13px] text-[var(--muted)]">
+              Don't include student names or personal information.
+            </p>
 
             <label className="flex items-center gap-3 min-h-[44px] cursor-pointer select-none">
               <input
                 type="checkbox"
+                required
                 checked={ownContentConfirmed}
                 onChange={(e) => setOwnContentConfirmed(e.target.checked)}
                 className="w-4 h-4 accent-[var(--accent)]"
@@ -275,7 +444,12 @@ export default function ImportPlan() {
             )}
 
             <div className="flex justify-end pt-1">
-              <Button type="submit" variant="primary" loading={converting}>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={converting}
+                disabled={uploadingFile}
+              >
                 Convert to blocks
               </Button>
             </div>
@@ -365,6 +539,17 @@ export default function ImportPlan() {
                                 ...(nextType === 'custom'
                                   ? { label: block.label || '' }
                                   : { label: '' }),
+                                ...(nextType === 'resource'
+                                  ? {
+                                      resource: block.resource || {
+                                        source: '',
+                                        unit: '',
+                                        pages: '',
+                                        note: '',
+                                        link: '',
+                                      },
+                                    }
+                                  : {}),
                               });
                             }}
                             className="min-h-[44px] px-3 py-1.5 text-sm bg-[var(--bg)] text-[var(--text)] border border-[var(--border)] rounded-[8px]"
@@ -406,24 +591,50 @@ export default function ImportPlan() {
                           />
                         )}
 
-                        <RichTextBlockEditor
-                          ariaLabel={`Draft block ${index + 1} content`}
-                          value={normalizeBlockContentToHtml(block.content)}
-                          onChange={(html) => updateDraftBlock(index, { content: html })}
-                        />
+                        {block.type === 'resource' ? (
+                          <ResourceFields
+                            resource={block.resource}
+                            idPrefix={`draft-block-${index + 1}`}
+                            onChange={(field, value) =>
+                              updateDraftBlock(index, {
+                                resource: { ...(block.resource || {}), [field]: value },
+                              })
+                            }
+                          />
+                        ) : (
+                          <RichTextBlockEditor
+                            ariaLabel={`Draft block ${index + 1} content`}
+                            value={normalizeBlockContentToHtml(block.content)}
+                            onChange={(html) => updateDraftBlock(index, { content: html })}
+                          />
+                        )}
                       </div>
                     ) : (
-                      <div
-                        className="rich-content"
-                        dangerouslySetInnerHTML={{
-                          __html: sanitizeBlockHtmlForView(block.content) || '<p>No content.</p>',
-                        }}
-                      />
+                      block.type === 'resource' ? (
+                        <ResourceBlock resource={block.resource} label={block.label} />
+                      ) : (
+                        <div
+                          className="rich-content"
+                          dangerouslySetInnerHTML={{
+                            __html: sanitizeBlockHtmlForView(block.content) || '<p>No content.</p>',
+                          }}
+                        />
+                      )
                     )}
                   </Card>
                 );
               })}
             </div>
+          )}
+
+          <p className="text-sm text-[var(--muted)]">
+            You can attach your own worksheets to Activity blocks after saving.
+          </p>
+
+          {saveError && (
+            <p role="alert" className="text-sm text-[var(--error)]">
+              {saveError}
+            </p>
           )}
 
           <div className="flex items-center justify-between gap-3 pt-2">
@@ -508,9 +719,25 @@ export default function ImportPlan() {
                 Back
               </Button>
 
-              <Button type="submit" variant="primary" loading={saving}>
-                Save playbook
-              </Button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={savingForEditor}
+                  disabled={saving}
+                  onClick={(event) => handleSavePlaybook(event, true)}
+                >
+                  Save and attach worksheets
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={saving && !savingForEditor}
+                  disabled={saving}
+                >
+                  Save playbook
+                </Button>
+              </div>
             </div>
           </Card>
         </form>

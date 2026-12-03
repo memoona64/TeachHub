@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, Copy, Edit3, Loader2 } from 'lucide-react';
+import { ArrowLeft, Clock, Copy, Edit3, Loader2, Trash2 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../AuthContext';
 import AgentPanel from '../components/AgentPanel';
-import { Button, Card, Pill, useToast } from '../components/ui';
+import { Button, Card, Modal, Pill, useToast } from '../components/ui';
+import ResourceBlock from '../components/blocks/ResourceBlock';
+import WorksheetAttachment from '../components/WorksheetAttachment';
 import {
   getBlockLabel,
   getTagLabel,
@@ -22,6 +24,13 @@ export default function PlaybookView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [forking, setForking] = useState(false);
+  const [suggestionMessage, setSuggestionMessage] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestionError, setSuggestionError] = useState('');
+  const [pullRequests, setPullRequests] = useState([]);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const loadPlaybook = useCallback(async () => {
     setLoading(true);
@@ -29,6 +38,8 @@ export default function PlaybookView() {
     try {
       const res = await api.get(`/playbooks/${id}`);
       setPlaybook(res.data.playbook);
+      const prRes = await api.get('/pull-requests', { params: { playbookId: id } });
+      setPullRequests(Array.isArray(prRes.data?.pullRequests) ? prRes.data.pullRequests : []);
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to load this playbook.');
     } finally {
@@ -57,6 +68,51 @@ export default function PlaybookView() {
       );
     } finally {
       setForking(false);
+    }
+  }
+
+  async function handleSuggestImprovement() {
+    if (!suggestionMessage.trim() || suggesting) return;
+    setSuggesting(true);
+    setSuggestionError('');
+    try {
+      const res = await api.post('/pull-requests', {
+        forkId: playbook._id,
+        message: suggestionMessage.trim(),
+      });
+      const prId = res.data?.pullRequest?._id;
+      showToast('Improvement suggested.', 'success');
+      if (prId) navigate(`/pull-requests/${prId}`);
+    } catch (err) {
+      setSuggestionError(err.response?.data?.error || 'Unable to suggest this improvement.');
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  function closeDeleteDialog() {
+    if (deleting) return;
+    setDeleteDialogOpen(false);
+    setDeleteError('');
+  }
+
+  async function handleDeletePlaybook() {
+    if (!playbook?._id || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.delete(`/playbooks/${playbook._id}`);
+      showToast('Playbook deleted.', 'success');
+      navigate('/my-playbooks', { replace: true });
+    } catch (err) {
+      if (err.response?.data?.deleted) {
+        showToast(err.response.data.error, 'error');
+        navigate('/my-playbooks', { replace: true });
+        return;
+      }
+      setDeleteError(err.response?.data?.error || 'Unable to delete this playbook.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -111,9 +167,14 @@ export default function PlaybookView() {
               <div className="text-sm text-[var(--muted)]">
                 {playbook.subject} · {playbook.gradeLevel}
               </div>
-              <Pill tone={playbook.visibility === 'shared' ? 'accent' : 'neutral'}>
-                {playbook.visibility === 'shared' ? 'Shared' : 'Private'}
-              </Pill>
+              <div className="flex flex-wrap gap-1.5">
+                {isOwner && (playbook.forkedFrom?.title || playbook.forkedFromTitle) && (
+                  <Pill tone="neutral">Your version</Pill>
+                )}
+                <Pill tone={playbook.visibility === 'shared' ? 'accent' : 'neutral'}>
+                  {playbook.visibility === 'shared' ? 'Shared' : 'Private'}
+                </Pill>
+              </div>
             </div>
 
             <h1>{playbook.title}</h1>
@@ -188,7 +249,9 @@ export default function PlaybookView() {
                         {block.durationMin || 0} min
                       </span>
                     </div>
-                    {sanitizedHtml ? (
+                    {block.type === 'resource' ? (
+                      <ResourceBlock resource={block.resource} label={block.label} />
+                    ) : sanitizedHtml ? (
                       <div
                         className="rich-content"
                         dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
@@ -198,6 +261,7 @@ export default function PlaybookView() {
                         No content added yet.
                       </p>
                     )}
+                    <WorksheetAttachment attachment={block.attachment} />
                   </Card>
                 );
               })
@@ -234,13 +298,24 @@ export default function PlaybookView() {
             </dl>
 
             {isOwner ? (
-              <div className="pt-2 border-t border-[var(--border)]">
+              <div className="space-y-2 pt-2 border-t border-[var(--border)]">
                 <Link to={`/playbooks/${playbook._id}/edit`} className="block">
                   <Button variant="primary" className="w-full">
                     <Edit3 className="w-4 h-4" aria-hidden="true" />
                     Edit playbook
                   </Button>
                 </Link>
+                <Button
+                  variant="danger"
+                  className="w-full"
+                  onClick={() => {
+                    setDeleteError('');
+                    setDeleteDialogOpen(true);
+                  }}
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  Delete playbook
+                </Button>
               </div>
             ) : (
               playbook.visibility === 'shared' && (
@@ -259,6 +334,34 @@ export default function PlaybookView() {
             )}
           </Card>
 
+          {playbook.contributors?.length > 0 && (
+            <p className="text-[13px] text-[var(--muted)]">
+              Improved with help from {playbook.contributors.join(', ')}
+            </p>
+          )}
+
+          {playbook.variants?.length > 0 && (
+            <Card className="space-y-3">
+              <h2>Variants</h2>
+              <ul className="space-y-3">
+                {playbook.variants.map((variant) => (
+                  <li key={variant.id} className="space-y-2 border-t border-[var(--border)] pt-3 first:border-0 first:pt-0">
+                    <p className="text-sm font-medium">
+                      Variant by {variant.contributorName}
+                    </p>
+                    <p className="text-[13px] text-[var(--muted)]">{variant.message}</p>
+                    <Link
+                      to={`/playbooks/${playbook._id}/variants/${variant.id}`}
+                      className="inline-flex min-h-[44px] items-center text-sm font-medium text-[var(--accent)] hover:underline"
+                    >
+                      View
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           {isOwner ? (
             <AgentPanel playbook={playbook} onPlaybookUpdated={setPlaybook} />
           ) : (
@@ -271,8 +374,97 @@ export default function PlaybookView() {
               </Card>
             )
           )}
+
+          {isOwner &&
+            playbook.forkedFrom?.title &&
+            playbook.forkedFrom.exists !== false && (
+            <Card className="space-y-3">
+              <h2>Suggest an improvement</h2>
+              <p className="text-[13px] text-[var(--muted)]">
+                Send this adapted version to the original author for review.
+              </p>
+              <p className="text-[13px] text-[var(--muted)]">
+                If accepted or saved as a variant, your name will be shown on the original playbook.
+              </p>
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={suggestionMessage}
+                onChange={(event) => setSuggestionMessage(event.target.value)}
+                placeholder="What improvement does this version make?"
+                className="w-full px-3 py-2 text-sm bg-[var(--card)] text-[var(--text)] border border-[var(--border)] rounded-[8px] placeholder:text-[var(--muted)] resize-y"
+              />
+              {suggestionError && (
+                <p className="text-sm text-[var(--error)]">{suggestionError}</p>
+              )}
+              <Button
+                variant="secondary"
+                className="w-full"
+                loading={suggesting}
+                onClick={handleSuggestImprovement}
+                disabled={!suggestionMessage.trim()}
+              >
+                Suggest an improvement
+              </Button>
+            </Card>
+          )}
+
+          {isOwner && pullRequests.length > 0 && (
+            <Card className="space-y-3">
+              <h2>Suggested improvements</h2>
+              <div className="space-y-2">
+                {pullRequests.map((pr) => (
+                  <Link
+                    key={pr._id}
+                    to={`/pull-requests/${pr._id}`}
+                    className="block p-3 rounded-[8px] border border-[var(--border)] hover:border-[var(--accent)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">
+                        {pr.author?.name || 'Teacher'}
+                      </span>
+                      <Pill tone="neutral">{pr.status}</Pill>
+                    </div>
+                    <p className="mt-1 text-[13px] text-[var(--muted)] line-clamp-2">
+                      {pr.message}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
+
+      <Modal
+        open={deleteDialogOpen}
+        onClose={closeDeleteDialog}
+        title="Delete playbook?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteDialog} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleDeletePlaybook} loading={deleting}>
+              Delete playbook
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-[15px]">
+            Delete "{playbook.title}"? This cannot be undone.
+          </p>
+          <p className="text-sm text-[var(--muted)]">
+            Existing forks will remain available and show this playbook title as plain text. Related improvement requests will be deleted.
+          </p>
+          {deleteError && (
+            <p role="alert" className="text-sm text-[var(--error)]">
+              {deleteError}
+            </p>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

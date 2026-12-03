@@ -19,6 +19,10 @@ const blockSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    sourceBlockId: {
+      type: String,
+      trim: true,
+    },
     type: {
       type: String,
       enum: BLOCK_TYPES,
@@ -51,6 +55,8 @@ const blockSchema = new mongoose.Schema(
       name: { type: String, default: '' },
       url: { type: String, default: '' },
       mime: { type: String, default: '' },
+      publicId: { type: String, default: '' },
+      size: { type: Number, default: 0, min: 0 },
     },
   },
   { _id: false }
@@ -73,6 +79,16 @@ const playbookSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Playbook',
       default: null,
+    },
+    forkedFromTitle: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    forkedFromAuthorName: {
+      type: String,
+      default: '',
+      trim: true,
     },
     subject: {
       type: String,

@@ -27,7 +27,165 @@ import {
   getBlockLabel,
   normalizeBlockContentToHtml,
 } from '../constants/playbooks';
+import api from '../api';
+import { ResourceFields } from './blocks/ResourceBlock';
 import { Button, Card, Pill } from './ui';
+import WorksheetAttachment from './WorksheetAttachment';
+
+const MAX_WORKSHEET_SIZE = 5 * 1024 * 1024;
+
+function WorksheetAttachmentControl({
+  playbookId,
+  block,
+  attachmentConfig,
+  onAttachmentChange,
+}) {
+  const [ownContent, setOwnContent] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
+
+  async function handleFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_WORKSHEET_SIZE) {
+      setError('Files must be 5 MB or smaller.');
+      return;
+    }
+    if (!ownContent) {
+      setError('Confirm that this worksheet is your own work.');
+      return;
+    }
+
+    setError('');
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('blockId', block.id);
+      formData.append('ownContent', 'true');
+      const response = await api.post(
+        `/playbooks/${playbookId}/attachments`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      onAttachmentChange(response.data.attachment);
+      setOwnContent(false);
+    } catch (uploadError) {
+      if (uploadError.response?.data?.saved) {
+        onAttachmentChange(uploadError.response.data.attachment || null);
+      }
+      setError(
+        uploadError.response?.data?.error || 'Unable to attach this worksheet.'
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemove() {
+    if (!block.attachment?.publicId || !playbookId || removing) return;
+    setError('');
+    setRemoving(true);
+    try {
+      await api.delete(`/playbooks/${playbookId}/attachments/${block.id}`);
+      onAttachmentChange(null);
+    } catch (removeError) {
+      if (removeError.response?.data?.removed) onAttachmentChange(null);
+      setError(
+        removeError.response?.data?.error || 'Unable to remove this worksheet.'
+      );
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  const attachment = block.attachment?.publicId ? block.attachment : null;
+
+  return (
+    <div className="space-y-2 border-t border-[var(--border)] pt-3">
+      <p className="text-[13px] text-[var(--muted)]">
+        Only upload files you created yourself. Do not upload book pages.
+      </p>
+
+      {attachment && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <WorksheetAttachment attachment={attachment} />
+          <Button
+            variant="text"
+            onClick={handleRemove}
+            loading={removing}
+            disabled={!attachmentConfig?.configured}
+            className="text-[var(--error)]"
+          >
+            Remove
+          </Button>
+        </div>
+      )}
+
+      {attachmentConfig?.loading ? (
+        <p className="text-[13px] text-[var(--muted)]">Checking file attachment settings...</p>
+      ) : attachmentConfig?.error ? (
+        <p role="alert" className="text-[13px] text-[var(--error)]">
+          {attachmentConfig.error}
+        </p>
+      ) : !attachmentConfig?.configured ? (
+        <p className="text-[13px] text-[var(--muted)]">
+          File attachments are not configured.
+        </p>
+      ) : !attachment ? (
+        <>
+          {!playbookId && (
+            <p className="text-[13px] text-[var(--muted)]">
+              Save this playbook before attaching a worksheet.
+            </p>
+          )}
+          <label className="flex items-center gap-2 min-h-[44px] text-sm text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={ownContent}
+              onChange={(event) => {
+                setOwnContent(event.target.checked);
+                setError('');
+              }}
+              className="w-4 h-4 accent-[var(--accent)]"
+            />
+            This is my own work (required to upload)
+          </label>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.docx,.png,.jpg,.jpeg,.webp"
+            onChange={handleFileChange}
+            className="sr-only"
+            tabIndex={-1}
+            aria-label={`Choose a worksheet for ${getBlockLabel(block.type, block.label)}`}
+          />
+          <Button
+            variant="secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={!playbookId || !ownContent || uploading}
+            loading={uploading}
+          >
+            Attach worksheet
+          </Button>
+          <p className="text-[13px] text-[var(--muted)]">
+            PDF, DOCX, PNG, JPG, or WebP · 5 MB maximum
+          </p>
+        </>
+      ) : null}
+
+      {error && (
+        <p role="alert" className="text-[13px] text-[var(--error)]">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function createEmptyBlock(type = 'activity') {
   const id =
@@ -39,6 +197,9 @@ function createEmptyBlock(type = 'activity') {
     id,
     type,
     ...(type === 'custom' ? { label: '' } : {}),
+    ...(type === 'resource'
+      ? { resource: { source: '', unit: '', pages: '', note: '', link: '' } }
+      : {}),
     content: '',
     durationMin: 0,
   };
@@ -291,7 +452,12 @@ export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
   );
 }
 
-export default function BlockEditor({ blocks = [], onChange }) {
+export default function BlockEditor({
+  blocks = [],
+  onChange,
+  playbookId,
+  attachmentConfig,
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
   const menuRef = useRef(null);
@@ -430,6 +596,17 @@ export default function BlockEditor({ blocks = [], onChange }) {
                       updateBlock(index, {
                         type: nextType,
                         ...(nextType === 'custom' ? { label: block.label || '' } : { label: '' }),
+                        ...(nextType === 'resource'
+                          ? {
+                              resource: block.resource || {
+                                source: '',
+                                unit: '',
+                                pages: '',
+                                note: '',
+                                link: '',
+                              },
+                            }
+                          : {}),
                       });
                     }}
                     className="min-h-[44px] px-2.5 py-1.5 text-sm bg-[var(--bg)] text-[var(--text)] border border-[var(--border)] rounded-[8px]"
@@ -505,11 +682,34 @@ export default function BlockEditor({ blocks = [], onChange }) {
                 </div>
               )}
 
-              <RichTextBlockEditor
-                ariaLabel={`Block ${index + 1} content`}
-                value={block.content}
-                onChange={(html) => updateBlock(index, { content: html })}
-              />
+              {block.type === 'resource' ? (
+                <ResourceFields
+                  resource={block.resource}
+                  idPrefix={`block-${index + 1}`}
+                  onChange={(field, value) =>
+                    updateBlock(index, {
+                      resource: { ...(block.resource || {}), [field]: value },
+                    })
+                  }
+                />
+              ) : (
+                <RichTextBlockEditor
+                  ariaLabel={`Block ${index + 1} content`}
+                  value={block.content}
+                  onChange={(html) => updateBlock(index, { content: html })}
+                />
+              )}
+
+              {['activity', 'resource'].includes(block.type) && (
+                <WorksheetAttachmentControl
+                  playbookId={playbookId}
+                  block={block}
+                  attachmentConfig={attachmentConfig}
+                  onAttachmentChange={(attachment) =>
+                    updateBlock(index, { attachment })
+                  }
+                />
+              )}
             </Card>
           ))}
         </div>

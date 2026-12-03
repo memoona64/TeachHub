@@ -5,7 +5,11 @@ import api from '../api';
 import { useAuth } from '../AuthContext';
 import BlockEditor from '../components/BlockEditor';
 import { Button, Card, Input, Pill, useToast } from '../components/ui';
-import { TAG_OPTIONS, getTotalDurationMin } from '../constants/playbooks';
+import {
+  TAG_OPTIONS,
+  getResourceBlocksValidationError,
+  getTotalDurationMin,
+} from '../constants/playbooks';
 
 export default function PlaybookEditor() {
   const { id } = useParams();
@@ -16,6 +20,11 @@ export default function PlaybookEditor() {
 
   const [loading, setLoading] = useState(isEditing);
   const [loadError, setLoadError] = useState('');
+  const [attachmentConfig, setAttachmentConfig] = useState({
+    loading: true,
+    configured: false,
+    error: '',
+  });
   const [saveError, setSaveError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -29,6 +38,32 @@ export default function PlaybookEditor() {
 
   const [saveStatus, setSaveStatus] = useState(isEditing ? 'Saved' : 'Draft');
   const hasEditedRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/playbooks/attachments/config')
+      .then((response) => {
+        if (active) {
+          setAttachmentConfig({
+            loading: false,
+            configured: Boolean(response.data?.configured),
+            error: '',
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAttachmentConfig({
+            loading: false,
+            configured: false,
+            error: 'Unable to check file attachment settings. Reload to try again.',
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -93,6 +128,12 @@ export default function PlaybookEditor() {
   useEffect(() => {
     if (!isEditing || loading || loadError || !hasEditedRef.current) return;
     if (!title.trim() || !subject.trim() || !gradeLevel.trim()) return;
+    const resourceError = getResourceBlocksValidationError(blocks);
+    if (resourceError) {
+      setSaveStatus('Draft');
+      setSaveError(resourceError);
+      return;
+    }
 
     const timer = setTimeout(async () => {
       setSaveStatus('Saving...');
@@ -101,13 +142,14 @@ export default function PlaybookEditor() {
         hasEditedRef.current = false;
         setSaveStatus('Saved');
         setSaveError('');
-      } catch {
+      } catch (err) {
         setSaveStatus('Draft');
+        setSaveError(err.response?.data?.error || 'Unable to save playbook.');
       }
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [isEditing, id, loading, loadError, title, subject, gradeLevel, buildPayload]);
+  }, [isEditing, id, loading, loadError, title, subject, gradeLevel, blocks, buildPayload]);
 
   function toggleTag(value) {
     markDirty();
@@ -122,6 +164,11 @@ export default function PlaybookEditor() {
 
     if (!title.trim() || !subject.trim() || !gradeLevel.trim()) {
       setSaveError('Title, subject, and grade level are required.');
+      return;
+    }
+    const resourceError = getResourceBlocksValidationError(blocks);
+    if (resourceError) {
+      setSaveError(resourceError);
       return;
     }
 
@@ -325,6 +372,8 @@ export default function PlaybookEditor() {
 
       <BlockEditor
         blocks={blocks}
+        playbookId={isEditing ? id : null}
+        attachmentConfig={attachmentConfig}
         onChange={(nextBlocks) => {
           markDirty();
           setBlocks(nextBlocks);

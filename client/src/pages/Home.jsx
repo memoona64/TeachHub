@@ -194,9 +194,14 @@ export default function Home({ scope = 'browse' }) {
                     <div className="text-[13px] text-[var(--muted)]">
                       {playbook.subject} · {playbook.gradeLevel}
                     </div>
-                    <Pill tone={playbook.visibility === 'shared' ? 'accent' : 'neutral'}>
-                      {playbook.visibility === 'shared' ? 'Shared' : 'Private'}
-                    </Pill>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {isPersonal && (playbook.forkedFrom || playbook.forkedFromTitle) && (
+                        <Pill tone="neutral">Your version</Pill>
+                      )}
+                      <Pill tone={playbook.visibility === 'shared' ? 'accent' : 'neutral'}>
+                        {playbook.visibility === 'shared' ? 'Shared' : 'Private'}
+                      </Pill>
+                    </div>
                   </div>
 
                   <h2 className="text-[18px] font-semibold text-[var(--text)] leading-snug">

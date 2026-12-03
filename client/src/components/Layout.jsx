@@ -43,6 +43,9 @@ export default function Layout({ children }) {
               <NavLink to="/my-playbooks" className={navLinkClass}>
                 My playbooks
               </NavLink>
+              <NavLink to="/improvements" className={navLinkClass}>
+                Improvements
+              </NavLink>
             </nav>
           </div>
 
@@ -126,6 +129,17 @@ export default function Layout({ children }) {
               }
             >
               My playbooks
+            </NavLink>
+            <NavLink
+              to="/improvements"
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `block min-h-[44px] leading-[44px] px-3 rounded-[8px] text-[15px] font-medium ${
+                  isActive ? 'bg-[#F3F4F6] text-[var(--text)]' : 'text-[var(--muted)]'
+                }`
+              }
+            >
+              Improvements
             </NavLink>
             <Link
               to="/import"
