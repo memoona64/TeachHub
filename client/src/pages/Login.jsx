@@ -116,9 +116,9 @@ export default function Login() {
               label="Password"
               type="password"
               required
-              minLength={6}
+              minLength={isRegister ? 12 : undefined}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
-              placeholder={isRegister ? 'At least 6 characters' : 'Enter your password'}
+              placeholder={isRegister ? 'At least 12 characters' : 'Enter your password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
