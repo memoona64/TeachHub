@@ -44,5 +44,5 @@ npm run seed
 
 ## Deployment
 
-- **Vercel API project:** set the root directory to `server`. Vercel deploys the exported Express app as a Function; add `MONGO_URI`, `JWT_SECRET`, and `CLIENT_URL`. Add the AI provider variables if using AI and the Cloudinary variables if using worksheet attachments.
+- **Vercel API project:** set the root directory to `server` and the Node.js runtime to 22.12 or newer within Node 22. Vercel deploys the exported Express app as a Function; add `MONGO_URI`, `JWT_SECRET`, and `CLIENT_URL`. Add the AI provider variables if using AI and the Cloudinary variables if using worksheet attachments.
 - **Vercel client project:** set the root directory to `client` and set `VITE_API_URL` to the API project's production URL, without a trailing slash.
