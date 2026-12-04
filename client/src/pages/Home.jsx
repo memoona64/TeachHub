@@ -187,7 +187,7 @@ export default function Home({ scope = 'browse' }) {
             return (
               <Card
                 key={playbook._id}
-                className="flex flex-col justify-between gap-4 hover:border-[#D1D5DB] transition-colors"
+                className="flex flex-col justify-between gap-4 hover:border-[var(--border-strong)] transition-colors"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">

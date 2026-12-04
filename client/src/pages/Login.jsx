@@ -126,7 +126,7 @@ export default function Login() {
             {error && (
               <div
                 role="alert"
-                className="px-3.5 py-2.5 text-sm text-[var(--error)] bg-[#FEF2F2] border border-[#FECACA] rounded-[8px]"
+                className="px-3.5 py-2.5 text-sm text-[var(--error)] bg-[var(--error-bg)] border border-[var(--error-border)] rounded-[8px]"
               >
                 {error}
               </div>

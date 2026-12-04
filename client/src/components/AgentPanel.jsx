@@ -191,7 +191,7 @@ export default function AgentPanel({ playbook, onPlaybookUpdated }) {
                 key={opt.value}
                 className={`flex items-center gap-2.5 min-h-[44px] px-3 py-2 rounded-[8px] border text-sm cursor-pointer transition-colors ${
                   mode === opt.value
-                    ? 'border-[var(--accent)] bg-[#CCFBF1]/20 text-[var(--text)] font-medium'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)] font-medium'
                     : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
@@ -232,7 +232,7 @@ export default function AgentPanel({ playbook, onPlaybookUpdated }) {
       {error && (
         <div
           role="alert"
-          className="px-3.5 py-2.5 text-sm text-[var(--error)] bg-[#FEF2F2] border border-[#FECACA] rounded-[8px]"
+          className="px-3.5 py-2.5 text-sm text-[var(--error)] bg-[var(--error-bg)] border border-[var(--error-border)] rounded-[8px]"
         >
           {error}
         </div>

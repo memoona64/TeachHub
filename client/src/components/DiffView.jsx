@@ -39,12 +39,12 @@ function getStatusTone(status) {
 }
 
 function getCardStyle(status, side) {
-  if (status === 'Added') return 'border-[var(--success)] bg-[#F0FDF4]';
-  if (status === 'Removed') return 'border-[var(--warning)] bg-[#FFFBEB]';
+  if (status === 'Added') return 'border-[var(--success)] bg-[var(--success-bg)]';
+  if (status === 'Removed') return 'border-[var(--warning)] bg-[var(--warning-bg)]';
   if (status === 'Changed') {
     return side === 'original'
-      ? 'border-[var(--warning)] bg-[#FFFBEB]'
-      : 'border-[var(--accent)] bg-[#F0FDFA]';
+      ? 'border-[var(--warning)] bg-[var(--warning-bg)]'
+      : 'border-[var(--accent)] bg-[var(--accent-soft)]';
   }
   return '';
 }
@@ -54,10 +54,12 @@ function renderBlock(block, heading) {
   const html = sanitizeBlockHtmlForView(block.content);
 
   return (
-    <Card padding="p-4" className={getCardStyle(heading.status, heading.side)}>
+    <Card padding="p-6" className={getCardStyle(heading.status, heading.side)}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-[var(--muted)]">{heading.sideLabel}</span>
-        <span className="text-[13px] text-[var(--muted)]">{block.durationMin || 0} min</span>
+        <span className="text-right text-[13px] text-[var(--muted)]">
+          {block.durationMin || 0} min
+        </span>
       </div>
       <Pill tone="neutral">{getBlockLabel(block.type, block.label)}</Pill>
       {block.type === 'resource' ? (
@@ -176,7 +178,7 @@ export default function DiffView({ originalBlocks = [], proposedBlocks = [] }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {rows.map((row) => {
         const block = row.proposed || row.original;
         const blockLabel = getBlockLabel(block.type, block.label);
@@ -184,7 +186,7 @@ export default function DiffView({ originalBlocks = [], proposedBlocks = [] }) {
 
         if (row.status === 'Unchanged') {
           return (
-            <Card key={row.key} padding="p-3" className="space-y-3">
+            <Card key={row.key} padding="p-4" className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-[var(--muted)]">
                   Block · {blockLabel} · Unchanged

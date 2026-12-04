@@ -260,8 +260,7 @@ router.post('/:id/attachments', requireCloudinary, handleFileUpload, async (req,
     try {
       const uploaded = await uploadBuffer(req.file.buffer, {
         mime: detected.mime,
-        use_filename: true,
-        unique_filename: true,
+        originalName: sanitizeAttachmentName(req.file.originalname),
       });
       if (!uploaded?.secure_url || !uploaded.public_id) {
         throw new Error('Cloudinary returned incomplete file details.');

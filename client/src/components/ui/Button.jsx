@@ -2,13 +2,13 @@ import { Loader2 } from 'lucide-react';
 
 const VARIANT_CLASSES = {
   primary:
-    'bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] border border-transparent shadow-xs',
+    'bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] border border-transparent shadow-xs',
   secondary:
-    'bg-[var(--card)] text-[var(--text)] border border-[var(--border)] hover:bg-[#F3F4F6]',
+    'bg-[var(--card)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--surface-hover)]',
   text:
-    'bg-transparent text-[var(--muted)] hover:text-[var(--text)] hover:bg-[#F3F4F6] border border-transparent',
+    'bg-transparent text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] border border-transparent',
   danger:
-    'bg-[var(--error)] text-white hover:opacity-90 border border-transparent',
+    'bg-[var(--error)] text-[var(--on-error)] hover:opacity-90 border border-transparent',
 };
 
 export default function Button({

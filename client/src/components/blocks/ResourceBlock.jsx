@@ -67,7 +67,7 @@ export default function ResourceBlock({ resource = {}, label = '' }) {
   const link = typeof details.link === 'string' ? details.link.trim() : '';
 
   return (
-    <div className="mt-3 rounded-[8px] border border-[var(--border)] bg-[#F9FAFB] p-4">
+    <div className="mt-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
         {label || 'Resource reference'}
       </p>

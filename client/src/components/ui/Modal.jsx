@@ -15,7 +15,7 @@ export default function Modal({ open, onClose, title, children, footer }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -33,7 +33,7 @@ export default function Modal({ open, onClose, title, children, footer }) {
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[#F3F4F6] cursor-pointer"
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

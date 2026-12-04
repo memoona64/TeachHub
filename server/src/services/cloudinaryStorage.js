@@ -1,4 +1,6 @@
 const cloudinary = require('cloudinary').v2;
+const path = require('path');
+const crypto = require('crypto');
 const Playbook = require('../models/Playbook');
 const PullRequest = require('../models/PullRequest');
 
@@ -38,6 +40,25 @@ function getResourceType(attachment) {
     : 'raw';
 }
 
+function makePublicId(originalName, resourceType) {
+  const extension = path.extname(String(originalName || '')).toLowerCase();
+  const basename = path.basename(String(originalName || ''), path.extname(String(originalName || '')));
+  const safeBasename = basename
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^[_-]+|[_-]+$/g, '') || 'worksheet';
+  const safeExtension = extension.replace(/[^a-zA-Z0-9.]/g, '');
+  const suffix = crypto.randomBytes(3).toString('hex');
+  const filename = `${safeBasename}_${suffix}${
+    resourceType === 'raw' ? safeExtension : ''
+  }`;
+
+  if (resourceType === 'raw' && !safeExtension) {
+    throw new Error('An original file extension is required for raw uploads.');
+  }
+
+  return filename;
+}
+
 function uploadBuffer(buffer, options = {}) {
   const client = getClient();
   if (!client) {
@@ -46,15 +67,15 @@ function uploadBuffer(buffer, options = {}) {
     return Promise.reject(error);
   }
 
-  const { mime, ...uploadOptions } = options;
+  const { mime, originalName, ...uploadOptions } = options;
+  const resourceType = getResourceType({ mime });
 
   return new Promise((resolve, reject) => {
     const stream = client.uploader.upload_stream(
       {
         folder: 'teachhub',
-        resource_type: getResourceType({ mime }),
-        use_filename: true,
-        unique_filename: true,
+        resource_type: resourceType,
+        public_id: makePublicId(originalName, resourceType),
         ...uploadOptions,
       },
       (error, result) => {

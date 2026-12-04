@@ -378,10 +378,10 @@ export default function ImportPlan() {
                 <span
                   className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold shrink-0 ${
                     isActive
-                      ? 'bg-[var(--accent)] text-white'
+                      ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                       : isComplete
-                      ? 'bg-[#DCFCE7] text-[var(--success)]'
-                      : 'bg-[#E5E7EB] text-[var(--muted)]'
+                      ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                      : 'bg-[var(--neutral-bg)] text-[var(--muted)]'
                   }`}
                 >
                   {isComplete ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : item.number}
@@ -584,7 +584,7 @@ export default function ImportPlan() {
             {convertError && (
               <div
                 role="alert"
-                className="px-4 py-3 text-sm text-[var(--error)] bg-[#FEF2F2] border border-[#FECACA] rounded-[8px]"
+                className="px-4 py-3 text-sm text-[var(--error)] bg-[var(--error-bg)] border border-[var(--error-border)] rounded-[8px]"
               >
                 {convertError}
               </div>
@@ -632,14 +632,14 @@ export default function ImportPlan() {
               </Button>
             </Card>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {blocks.map((block, index) => {
                 const isEditingBlock = editingIndex === index;
                 return (
                   <Card
                     key={block.id || index}
-                    padding="p-5"
-                    className="border-l-4 border-l-[var(--ai-border)] space-y-3"
+                    padding="p-6"
+                    className="border-l-4 border-l-[var(--ai-border)] space-y-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -648,7 +648,7 @@ export default function ImportPlan() {
                         </span>
                         <Pill tone="ai">AI draft</Pill>
                         <Pill tone="neutral">{getBlockLabel(block.type, block.label)}</Pill>
-                        <span className="text-[13px] text-[var(--muted)]">
+                        <span className="ml-auto shrink-0 text-right text-[13px] text-[var(--muted)]">
                           {block.durationMin || 0} min
                         </span>
                       </div>
@@ -860,7 +860,7 @@ export default function ImportPlan() {
                   onClick={() => setVisibility('private')}
                   className={`min-h-[44px] px-4 py-2.5 text-left rounded-[8px] border transition-colors cursor-pointer ${
                     visibility === 'private'
-                      ? 'border-[var(--accent)] bg-[#CCFBF1]/25 text-[var(--text)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
                       : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
                   }`}
                 >
@@ -875,7 +875,7 @@ export default function ImportPlan() {
                   onClick={() => setVisibility('shared')}
                   className={`min-h-[44px] px-4 py-2.5 text-left rounded-[8px] border transition-colors cursor-pointer ${
                     visibility === 'shared'
-                      ? 'border-[var(--accent)] bg-[#CCFBF1]/25 text-[var(--text)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
                       : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
                   }`}
                 >
@@ -890,7 +890,7 @@ export default function ImportPlan() {
             {saveError && (
               <div
                 role="alert"
-                className="px-4 py-3 text-sm text-[var(--error)] bg-[#FEF2F2] border border-[#FECACA] rounded-[8px]"
+                className="px-4 py-3 text-sm text-[var(--error)] bg-[var(--error-bg)] border border-[var(--error-border)] rounded-[8px]"
               >
                 {saveError}
               </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, User, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { Button } from './ui';
 
@@ -9,6 +9,16 @@ export default function Layout({ children }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [theme, setTheme] = useState(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  );
+
+  function toggleTheme() {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = nextTheme;
+    localStorage.setItem('teachhub_theme', nextTheme);
+    setTheme(nextTheme);
+  }
 
   function handleLogout() {
     logout();
@@ -20,8 +30,8 @@ export default function Layout({ children }) {
   const navLinkClass = ({ isActive }) =>
     `inline-flex items-center min-h-[44px] px-3 text-[15px] font-medium rounded-[8px] transition-colors ${
       isActive
-        ? 'text-[var(--text)] bg-[#F3F4F6]'
-        : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[#F3F4F6]'
+        ? 'text-[var(--text)] bg-[var(--surface-hover)]'
+        : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
     }`;
 
   return (
@@ -50,6 +60,17 @@ export default function Layout({ children }) {
           </div>
 
           <div className="hidden md:flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              aria-pressed={theme === 'dark'}
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            >
+              {theme === 'dark'
+                ? <Sun className="w-5 h-5" aria-hidden="true" />
+                : <Moon className="w-5 h-5" aria-hidden="true" />}
+            </button>
             <Link to="/import">
               <Button variant="primary">Import plan</Button>
             </Link>
@@ -60,7 +81,7 @@ export default function Layout({ children }) {
                 onClick={() => setProfileOpen((prev) => !prev)}
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-[8px] border border-[var(--border)] bg-[var(--card)] text-sm font-medium text-[var(--text)] hover:bg-[#F3F4F6] cursor-pointer"
+                className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-[8px] border border-[var(--border)] bg-[var(--card)] text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <User className="w-4 h-4 text-[var(--muted)]" aria-hidden="true" />
                 <span className="max-w-[140px] truncate">{user?.name || 'Profile'}</span>
@@ -84,7 +105,7 @@ export default function Layout({ children }) {
                     type="button"
                     role="menuitem"
                     onClick={handleLogout}
-                    className="mt-1 w-full flex items-center gap-2 min-h-[44px] px-3 text-sm font-medium text-[var(--text)] hover:bg-[#F3F4F6] rounded-[8px] cursor-pointer"
+                    className="mt-1 w-full flex items-center gap-2 min-h-[44px] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] rounded-[8px] cursor-pointer"
                   >
                     <LogOut className="w-4 h-4 text-[var(--muted)]" aria-hidden="true" />
                     Sign out
@@ -99,7 +120,7 @@ export default function Layout({ children }) {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="md:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--text)] hover:bg-[#F3F4F6] cursor-pointer"
+            className="md:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -113,7 +134,7 @@ export default function Layout({ children }) {
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
                 `block min-h-[44px] leading-[44px] px-3 rounded-[8px] text-[15px] font-medium ${
-                  isActive ? 'bg-[#F3F4F6] text-[var(--text)]' : 'text-[var(--muted)]'
+                  isActive ? 'bg-[var(--surface-hover)] text-[var(--text)]' : 'text-[var(--muted)]'
                 }`
               }
             >
@@ -124,7 +145,7 @@ export default function Layout({ children }) {
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
                 `block min-h-[44px] leading-[44px] px-3 rounded-[8px] text-[15px] font-medium ${
-                  isActive ? 'bg-[#F3F4F6] text-[var(--text)]' : 'text-[var(--muted)]'
+                  isActive ? 'bg-[var(--surface-hover)] text-[var(--text)]' : 'text-[var(--muted)]'
                 }`
               }
             >
@@ -135,7 +156,7 @@ export default function Layout({ children }) {
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
                 `block min-h-[44px] leading-[44px] px-3 rounded-[8px] text-[15px] font-medium ${
-                  isActive ? 'bg-[#F3F4F6] text-[var(--text)]' : 'text-[var(--muted)]'
+                  isActive ? 'bg-[var(--surface-hover)] text-[var(--text)]' : 'text-[var(--muted)]'
                 }`
               }
             >
@@ -156,6 +177,17 @@ export default function Layout({ children }) {
                 <p className="text-sm font-medium text-[var(--text)] truncate">{user?.name}</p>
                 <p className="text-[13px] text-[var(--muted)] truncate">{user?.email}</p>
               </div>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                aria-pressed={theme === 'dark'}
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                {theme === 'dark'
+                  ? <Sun className="w-5 h-5" aria-hidden="true" />
+                  : <Moon className="w-5 h-5" aria-hidden="true" />}
+              </button>
               <Button variant="secondary" onClick={handleLogout}>
                 Sign out
               </Button>

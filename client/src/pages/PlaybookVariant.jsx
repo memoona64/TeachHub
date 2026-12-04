@@ -71,7 +71,7 @@ export default function PlaybookVariant() {
         <p className="text-[15px] text-[var(--muted)]">{variant.title}</p>
       </div>
 
-      <section aria-label="Variant lesson blocks" className="space-y-3">
+      <section aria-label="Variant lesson blocks" className="space-y-4">
         {variant.proposedBlocksSnapshot.length === 0 ? (
           <Card className="py-10 text-center text-[15px] text-[var(--muted)]">
             This variant has no lesson blocks.
@@ -82,8 +82,8 @@ export default function PlaybookVariant() {
             return (
               <Card
                 key={block.id || index}
-                padding="p-5"
-                className="border-l-4 border-l-[#D1D5DB]"
+                padding="p-6"
+                className="border-l-4 border-l-[var(--border-strong)]"
               >
                 <div className="flex items-center justify-between gap-3 mb-2.5">
                   <div className="flex items-center gap-2">
@@ -92,7 +92,7 @@ export default function PlaybookVariant() {
                     </span>
                     <Pill tone="neutral">{getBlockLabel(block.type, block.label)}</Pill>
                   </div>
-                  <span className="text-[13px] text-[var(--muted)]">
+                  <span className="text-right text-[13px] text-[var(--muted)]">
                     {block.durationMin || 0} min
                   </span>
                 </div>

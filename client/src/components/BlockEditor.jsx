@@ -258,10 +258,10 @@ function ToolbarButton({ active = false, disabled = false, onClick, label, child
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`inline-flex items-center justify-center min-w-[38px] min-h-[38px] rounded-[6px] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 ${
+      className={`inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[6px] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 ${
         active
-          ? 'bg-[#CCFBF1]/45 text-[var(--accent)]'
-          : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[#F3F4F6]'
+          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+          : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
       }`}
     >
       {children}
@@ -471,12 +471,12 @@ export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
                 setLinkOpen(false);
               }
             }}
-            className="flex-1 min-w-[180px] min-h-[38px] px-3 py-1.5 text-sm bg-[var(--card)] text-[var(--text)] border border-[var(--border)] rounded-[6px] focus:border-[var(--accent)]"
+            className="flex-1 min-w-[180px] min-h-[44px] px-3 py-1.5 text-sm bg-[var(--card)] text-[var(--text)] border border-[var(--border)] rounded-[6px] focus:border-[var(--accent)]"
           />
           <button
             type="button"
             onClick={applyLink}
-            className="min-h-[38px] px-3 text-sm font-medium rounded-[6px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] cursor-pointer"
+            className="min-h-[44px] px-3 text-sm font-medium rounded-[6px] bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] cursor-pointer"
           >
             Apply
           </button>
@@ -484,7 +484,7 @@ export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
             <button
               type="button"
               onClick={removeLink}
-              className="min-h-[38px] px-3 text-sm font-medium rounded-[6px] border border-[var(--border)] bg-[var(--card)] text-[var(--error)] hover:bg-[#FEF2F2] cursor-pointer"
+              className="min-h-[44px] px-3 text-sm font-medium rounded-[6px] border border-[var(--border)] bg-[var(--card)] text-[var(--error)] hover:bg-[var(--error-bg)] cursor-pointer"
             >
               Remove
             </button>
@@ -492,7 +492,7 @@ export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
           <button
             type="button"
             onClick={() => setLinkOpen(false)}
-            className="min-h-[38px] px-2.5 text-sm text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+            className="min-h-[44px] px-2.5 text-sm text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
           >
             Cancel
           </button>
@@ -597,7 +597,7 @@ export default function BlockEditor({
                   type="button"
                   role="menuitem"
                   onClick={() => addBlock(opt.value)}
-                  className="w-full text-left min-h-[44px] px-3 text-sm font-medium text-[var(--text)] hover:bg-[#F3F4F6] rounded-[8px] cursor-pointer"
+                  className="w-full text-left min-h-[44px] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] rounded-[8px] cursor-pointer"
                 >
                   {opt.label}
                 </button>
@@ -618,17 +618,17 @@ export default function BlockEditor({
           </Button>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {blocks.map((block, index) => (
             <Card
               key={block.id || index}
-              padding="p-4 sm:p-5"
+              padding="p-5 sm:p-6"
               draggable
               onDragStart={() => setDragIndex(index)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => handleDrop(index)}
               onDragEnd={() => setDragIndex(null)}
-              className={`border-l-4 border-l-[#D1D5DB] space-y-3 ${
+              className={`border-l-4 border-l-[var(--border-strong)] space-y-4 ${
                 dragIndex === index ? 'opacity-60' : ''
               }`}
             >
@@ -698,7 +698,7 @@ export default function BlockEditor({
                     onClick={() => moveBlock(index, index - 1)}
                     disabled={index === 0}
                     aria-label={`Move block ${index + 1} up`}
-                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[#F3F4F6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <ArrowUp className="w-4 h-4" />
                   </button>
@@ -708,7 +708,7 @@ export default function BlockEditor({
                     onClick={() => moveBlock(index, index + 1)}
                     disabled={index === blocks.length - 1}
                     aria-label={`Move block ${index + 1} down`}
-                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[#F3F4F6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </button>
@@ -717,7 +717,7 @@ export default function BlockEditor({
                     type="button"
                     onClick={() => removeBlock(index)}
                     aria-label={`Remove block ${index + 1}`}
-                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--error)] hover:bg-[#FEF2F2] cursor-pointer"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-[8px] text-[var(--muted)] hover:text-[var(--error)] hover:bg-[var(--error-bg)] cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

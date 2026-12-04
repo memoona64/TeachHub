@@ -381,7 +381,7 @@ export default function PlaybookEditor() {
               }}
               className={`min-h-[44px] px-4 py-2.5 text-left rounded-[8px] border transition-colors cursor-pointer ${
                 visibility === 'private'
-                  ? 'border-[var(--accent)] bg-[#CCFBF1]/25 text-[var(--text)]'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
               }`}
             >
@@ -399,7 +399,7 @@ export default function PlaybookEditor() {
               }}
               className={`min-h-[44px] px-4 py-2.5 text-left rounded-[8px] border transition-colors cursor-pointer ${
                 visibility === 'shared'
-                  ? 'border-[var(--accent)] bg-[#CCFBF1]/25 text-[var(--text)]'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text)]'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
               }`}
             >
@@ -424,7 +424,7 @@ export default function PlaybookEditor() {
                   onClick={() => toggleTag(opt.value)}
                   className={`min-h-[44px] px-3.5 py-2 text-sm font-medium rounded-[8px] border transition-colors cursor-pointer ${
                     selected
-                      ? 'border-[var(--accent)] bg-[#CCFBF1]/30 text-[var(--accent)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -481,7 +481,7 @@ export default function PlaybookEditor() {
       {saveError && (
         <div
           role="alert"
-          className="px-4 py-3 text-sm text-[var(--error)] bg-[#FEF2F2] border border-[#FECACA] rounded-[8px]"
+          className="px-4 py-3 text-sm text-[var(--error)] bg-[var(--error-bg)] border border-[var(--error-border)] rounded-[8px]"
         >
           {saveError}
         </div>

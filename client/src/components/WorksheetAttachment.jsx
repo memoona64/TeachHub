@@ -19,6 +19,15 @@ function getAttachmentType(attachment) {
   return { label: 'DOCX', preview: false };
 }
 
+function sanitizeDownloadName(name) {
+  const filename = String(name || 'worksheet.docx').split(/[\\/]/).pop();
+  const basename = filename.replace(/\.[a-zA-Z0-9]+$/, '');
+  const safeBasename = basename
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^[_-]+|[_-]+$/g, '') || 'worksheet';
+  return safeBasename;
+}
+
 export default function WorksheetAttachment({ attachment }) {
   if (!attachment?.name) return null;
   const fileType = getAttachmentType(attachment);
@@ -35,12 +44,19 @@ export default function WorksheetAttachment({ attachment }) {
   } catch {
     safeUrl = '';
   }
+  const hasPublicIdExtension = /\.docx$/i.test(attachment.publicId || '');
+  const downloadUrl = safeUrl && !fileType.preview && hasPublicIdExtension
+    ? safeUrl.replace(
+        '/upload/',
+        `/upload/fl_attachment:${encodeURIComponent(sanitizeDownloadName(attachment.name))}/`
+      )
+    : safeUrl;
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       {safeUrl ? (
         <a
-          href={safeUrl}
+          href={downloadUrl}
           target={fileType.preview ? '_blank' : undefined}
           rel={fileType.preview ? 'noopener noreferrer' : undefined}
           download={!fileType.preview ? attachment.name : undefined}

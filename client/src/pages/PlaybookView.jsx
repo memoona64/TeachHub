@@ -217,7 +217,7 @@ export default function PlaybookView() {
             )}
           </Card>
 
-          <section aria-label="Lesson blocks" className="space-y-3">
+          <section aria-label="Lesson blocks" className="space-y-4">
             {playbook.blocks?.length === 0 ? (
               <Card className="py-10 text-center space-y-4">
                 <p className="text-[15px] text-[var(--muted)]">
@@ -235,8 +235,8 @@ export default function PlaybookView() {
                 return (
                   <Card
                     key={block.id || index}
-                    padding="p-5"
-                    className="border-l-4 border-l-[#D1D5DB]"
+                    padding="p-6"
+                    className="border-l-4 border-l-[var(--border-strong)]"
                   >
                     <div className="flex items-center justify-between gap-3 mb-2.5">
                       <div className="flex items-center gap-2">
@@ -245,7 +245,7 @@ export default function PlaybookView() {
                         </span>
                         <Pill tone="neutral">{getBlockLabel(block.type, block.label)}</Pill>
                       </div>
-                      <span className="text-[13px] text-[var(--muted)]">
+                      <span className="text-right text-[13px] text-[var(--muted)]">
                         {block.durationMin || 0} min
                       </span>
                     </div>

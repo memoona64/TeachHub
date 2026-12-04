@@ -1,9 +1,9 @@
 const TONES = {
-  neutral: 'bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]',
-  accent: 'bg-[#CCFBF1]/50 text-[#0F766E] border-[#99F6E4]',
-  ai: 'bg-[var(--ai-bg)] text-[#3730A3] border-[var(--ai-border)]',
-  success: 'bg-[#DCFCE7] text-[var(--success)] border-[#BBF7D0]',
-  warning: 'bg-[#FEF3C7] text-[var(--warning)] border-[#FDE68A]',
+  neutral: 'bg-[var(--neutral-bg)] text-[var(--neutral-text)] border-[var(--neutral-border)]',
+  accent: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]',
+  ai: 'bg-[var(--ai-bg)] text-[var(--ai-text)] border-[var(--ai-border)]',
+  success: 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-border)]',
+  warning: 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)]',
 };
 
 export default function Pill({ children, tone = 'neutral', className = '' }) {
