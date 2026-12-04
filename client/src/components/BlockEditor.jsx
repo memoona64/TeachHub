@@ -33,7 +33,7 @@ import { ResourceFields } from './blocks/ResourceBlock';
 import { Button, Card, Pill } from './ui';
 import WorksheetAttachment, { formatFileSize } from './WorksheetAttachment';
 
-const MAX_WORKSHEET_SIZE = 5 * 1024 * 1024;
+const MAX_WORKSHEET_SIZE = 4 * 1024 * 1024;
 
 export function WorksheetAttachmentControl({
   playbookId,
@@ -56,7 +56,7 @@ export function WorksheetAttachmentControl({
     event.target.value = '';
     if (!file) return;
     if (file.size > MAX_WORKSHEET_SIZE) {
-      setError('Files must be 5 MB or smaller.');
+      setError('Files must be 4 MB or smaller.');
       return;
     }
     if (!ownContent) {
@@ -211,7 +211,7 @@ export function WorksheetAttachmentControl({
             Attach worksheet
           </Button>
           <p className="text-[13px] text-[var(--muted)]">
-            PDF, DOCX, PNG, JPG, or WebP · 5 MB maximum
+            PDF, DOCX, PNG, JPG, or WebP · 4 MB maximum
           </p>
         </>
       ) : null}

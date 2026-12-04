@@ -103,8 +103,8 @@ export default function ImportPlan() {
       setUploadError('Choose a DOCX or PDF file.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError('Files must be 5 MB or smaller.');
+    if (file.size > 4 * 1024 * 1024) {
+      setUploadError('Files must be 4 MB or smaller.');
       return;
     }
 
@@ -529,7 +529,7 @@ export default function ImportPlan() {
                   Only upload files you created yourself. Scanned files are not supported; paste the text instead.
                 </p>
                 <p className="text-sm text-[var(--muted)]">
-                  Drop a DOCX or PDF file here, or choose one (5 MB maximum).
+                  Drop a DOCX or PDF file here, or choose one (4 MB maximum).
                 </p>
                 <Button
                   type="button"

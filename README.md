@@ -44,5 +44,5 @@ npm run seed
 
 ## Deployment
 
-- **Render:** set the root directory to `server`, build command to `npm install`, and start command to `npm start`. Configure the server environment variables in Render.
-- **Vercel:** set the root directory to `client` and configure `VITE_API_URL` to the deployed server API base URL.
+- **Vercel API project:** set the root directory to `server`. Vercel deploys the exported Express app as a Function; add `MONGO_URI`, `JWT_SECRET`, and `CLIENT_URL`. Add the AI provider variables if using AI and the Cloudinary variables if using worksheet attachments.
+- **Vercel client project:** set the root directory to `client` and set `VITE_API_URL` to the API project's production URL, without a trailing slash.

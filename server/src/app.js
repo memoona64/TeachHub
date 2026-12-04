@@ -20,7 +20,7 @@ app.use(
         .split(',')
         .map((value) => value.trim().replace(/\/+$/, ''))
         .filter(Boolean);
-      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ''))) {
+      if (origin && allowedOrigins.includes(origin.replace(/\/+$/, ''))) {
         return callback(null, true);
       }
       return callback(null, false);
@@ -34,10 +34,20 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api/playbooks', playbookRoutes);
-app.use('/api/agents', agentRoutes);
-app.use('/api/pull-requests', pullRequestRoutes);
+async function ensureDatabaseConnection(req, res, next) {
+  try {
+    await connectDB();
+    return next();
+  } catch {
+    console.error('MongoDB connection failed; API request could not be served.');
+    return res.status(503).json({ error: 'Database is temporarily unavailable.' });
+  }
+}
+
+app.use('/api/auth', ensureDatabaseConnection, authRoutes);
+app.use('/api/playbooks', ensureDatabaseConnection, playbookRoutes);
+app.use('/api/agents', ensureDatabaseConnection, agentRoutes);
+app.use('/api/pull-requests', ensureDatabaseConnection, pullRequestRoutes);
 
 const PORT = process.env.PORT || 5000;
 
@@ -47,8 +57,8 @@ async function start() {
   } else {
     try {
       await connectDB();
-    } catch (err) {
-      console.error('Failed to connect to MongoDB:', err.message);
+    } catch {
+      console.error('MongoDB connection failed; verify MONGO_URI and network access.');
       process.exit(1);
     }
   }
@@ -62,7 +72,7 @@ async function start() {
   });
 }
 
-if (require.main === module) {
+if (require.main === module && !process.env.VERCEL) {
   start();
 }
 
