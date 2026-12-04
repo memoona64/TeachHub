@@ -101,6 +101,15 @@ export default function Layout({ children }) {
                       </p>
                     )}
                   </div>
+                  <Link
+                    to="/profile"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                    className="mt-1 w-full flex items-center gap-2 min-h-[44px] px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] rounded-[8px]"
+                  >
+                    <User className="w-4 h-4 text-[var(--muted)]" aria-hidden="true" />
+                    Profile
+                  </Link>
                   <button
                     type="button"
                     role="menuitem"
@@ -177,6 +186,13 @@ export default function Layout({ children }) {
                 <p className="text-sm font-medium text-[var(--text)] truncate">{user?.name}</p>
                 <p className="text-[13px] text-[var(--muted)] truncate">{user?.email}</p>
               </div>
+              <Link
+                to="/profile"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex min-h-[44px] items-center px-2 text-sm font-medium text-[var(--accent)]"
+              >
+                Profile
+              </Link>
               <button
                 type="button"
                 onClick={toggleTheme}

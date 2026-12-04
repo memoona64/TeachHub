@@ -5,6 +5,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth');
+const userRoutes = require('./routes/users');
 const playbookRoutes = require('./routes/playbooks');
 const agentRoutes = require('./routes/agents');
 const pullRequestRoutes = require('./routes/pullRequests');
@@ -45,6 +46,7 @@ async function ensureDatabaseConnection(req, res, next) {
 }
 
 app.use('/api/auth', ensureDatabaseConnection, authRoutes);
+app.use('/api/users', ensureDatabaseConnection, userRoutes);
 app.use('/api/playbooks', ensureDatabaseConnection, playbookRoutes);
 app.use('/api/agents', ensureDatabaseConnection, agentRoutes);
 app.use('/api/pull-requests', ensureDatabaseConnection, pullRequestRoutes);

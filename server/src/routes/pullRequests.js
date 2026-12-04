@@ -216,8 +216,16 @@ router.post('/:id/merge', async (req, res) => {
     pr.playbook.blocks = cloneBlocks(proposedBlocks);
     pr.playbook.updatedAt = new Date();
     await pr.playbook.save();
+    const mergedAt = new Date();
+    const updateResult = await PullRequest.collection.updateOne(
+      { _id: pr._id },
+      { $set: { status: 'merged', updatedAt: mergedAt } }
+    );
+    if (updateResult.matchedCount !== 1) {
+      return res.status(404).json({ error: 'Improvement not found.' });
+    }
     pr.status = 'merged';
-    await pr.save();
+    pr.updatedAt = mergedAt;
 
     return res.json({ pullRequest: await populatePullRequest(pr) });
   } catch (err) {

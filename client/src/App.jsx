@@ -10,6 +10,7 @@ import Login from './pages/Login';
 import PlaybookEditor from './pages/PlaybookEditor';
 import PlaybookVariant from './pages/PlaybookVariant';
 import PlaybookView from './pages/PlaybookView';
+import Profile from './pages/Profile';
 import PullRequestReview from './pages/PullRequestReview';
 
 function FullScreenLoader() {
@@ -126,6 +127,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <Improvements />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <Profile />
                 </ProtectedRoute>
               }
             />
