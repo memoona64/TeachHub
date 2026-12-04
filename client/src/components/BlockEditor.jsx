@@ -10,6 +10,7 @@ import {
   Bold,
   ChevronDown,
   GripVertical,
+  Heading1,
   Heading2,
   Heading3,
   Italic,
@@ -30,15 +31,19 @@ import {
 import api from '../api';
 import { ResourceFields } from './blocks/ResourceBlock';
 import { Button, Card, Pill } from './ui';
-import WorksheetAttachment from './WorksheetAttachment';
+import WorksheetAttachment, { formatFileSize } from './WorksheetAttachment';
 
 const MAX_WORKSHEET_SIZE = 5 * 1024 * 1024;
 
-function WorksheetAttachmentControl({
+export function WorksheetAttachmentControl({
   playbookId,
   block,
   attachmentConfig,
   onAttachmentChange,
+  queuedFile,
+  onQueueFile,
+  onRemoveQueuedFile,
+  queueError,
 }) {
   const [ownContent, setOwnContent] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -56,6 +61,21 @@ function WorksheetAttachmentControl({
     }
     if (!ownContent) {
       setError('Confirm that this worksheet is your own work.');
+      return;
+    }
+    if (!attachmentConfig?.configured) {
+      setError('File attachments are not configured.');
+      return;
+    }
+
+    if (!playbookId) {
+      if (!onQueueFile) {
+        setError('Unable to queue this worksheet for upload.');
+        return;
+      }
+      onQueueFile(file);
+      setError('');
+      setOwnContent(false);
       return;
     }
 
@@ -133,15 +153,33 @@ function WorksheetAttachmentControl({
         </p>
       ) : !attachmentConfig?.configured ? (
         <p className="text-[13px] text-[var(--muted)]">
-          File attachments are not configured.
+          File attachments are not configured
         </p>
-      ) : !attachment ? (
-        <>
-          {!playbookId && (
-            <p className="text-[13px] text-[var(--muted)]">
-              Save this playbook before attaching a worksheet.
+      ) : null}
+
+      {!attachment && queuedFile && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="break-all text-sm font-medium text-[var(--text)]">
+              {queuedFile.name} · {formatFileSize(queuedFile.size)}
             </p>
-          )}
+            <p className="text-[13px] text-[var(--muted)]">Will upload when you save</p>
+          </div>
+          <Button
+            variant="text"
+            className="text-[var(--error)]"
+            onClick={() => {
+              onRemoveQueuedFile?.();
+              setError('');
+            }}
+          >
+            Remove
+          </Button>
+        </div>
+      )}
+
+      {!attachment && !queuedFile && attachmentConfig?.configured ? (
+        <>
           <label className="flex items-center gap-2 min-h-[44px] text-sm text-[var(--text)]">
             <input
               type="checkbox"
@@ -167,7 +205,7 @@ function WorksheetAttachmentControl({
           <Button
             variant="secondary"
             onClick={() => fileInputRef.current?.click()}
-            disabled={!playbookId || !ownContent || uploading}
+            disabled={!ownContent || uploading}
             loading={uploading}
           >
             Attach worksheet
@@ -177,6 +215,12 @@ function WorksheetAttachmentControl({
           </p>
         </>
       ) : null}
+
+      {queueError && (
+        <p role="alert" className="text-[13px] text-[var(--error)]">
+          Worksheet upload failed: {queueError}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-[13px] text-[var(--error)]">
@@ -233,7 +277,7 @@ export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        heading: { levels: [2, 3] },
+        heading: { levels: [1, 2, 3] },
         link: false,
         underline: false,
       }),
@@ -341,6 +385,14 @@ export function RichTextBlockEditor({ value, onChange, ariaLabel }) {
         </ToolbarButton>
 
         <span className="w-px h-5 bg-[var(--border)] mx-1" aria-hidden="true" />
+
+        <ToolbarButton
+          label="Heading 1"
+          active={editor.isActive('heading', { level: 1 })}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+        >
+          <Heading1 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+        </ToolbarButton>
 
         <ToolbarButton
           label="Heading 2"
@@ -457,6 +509,10 @@ export default function BlockEditor({
   onChange,
   playbookId,
   attachmentConfig,
+  queuedAttachments = {},
+  attachmentErrors = {},
+  onQueueAttachment,
+  onRemoveQueuedAttachment,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
@@ -705,6 +761,10 @@ export default function BlockEditor({
                   playbookId={playbookId}
                   block={block}
                   attachmentConfig={attachmentConfig}
+                  queuedFile={queuedAttachments[block.id]}
+                  queueError={attachmentErrors[block.id]}
+                  onQueueFile={(file) => onQueueAttachment?.(block.id, file)}
+                  onRemoveQueuedFile={() => onRemoveQueuedAttachment?.(block.id)}
                   onAttachmentChange={(attachment) =>
                     updateBlock(index, { attachment })
                   }

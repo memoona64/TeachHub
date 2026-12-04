@@ -259,7 +259,7 @@ router.post('/:id/attachments', requireCloudinary, handleFileUpload, async (req,
     let saved = false;
     try {
       const uploaded = await uploadBuffer(req.file.buffer, {
-        resource_type: 'auto',
+        mime: detected.mime,
         use_filename: true,
         unique_filename: true,
       });

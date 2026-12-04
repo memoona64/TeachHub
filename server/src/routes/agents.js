@@ -25,14 +25,24 @@ const IMPORT_ALLOWED_TYPES = [
   'resource',
   'classroom-note',
 ];
+const IMPORT_CONTENT_TAGS = ['p', 'strong', 'em', 'ul', 'ol', 'li', 'br'];
 
 const IMPORT_SYSTEM_PROMPT = `You will receive a teacher's lesson plan as plain text.
 Return ONLY valid JSON: { "title": "", "blocks": [ { "type": "", "content": "", "durationMin": 0, "resource": { "source": "", "unit": "", "pages": "", "note": "", "link": "" } } ] }
 Allowed types: objective, hook, activity, focus-reset, thinking-check, resource, classroom-note.
+Format each block's content as simple HTML using only <p>, <strong>, <em>, <ul>, <ol>, <li>, and <br>.
+Keep the teacher's own words and ideas. Do not add or remove any content.
+Turn lists into <ul> with <li> items. Split long text into short paragraphs.
+Put labels such as "Support:", "Challenge:", and "Key idea:" at the start of their own <p>, with each label wrapped in <strong>.
 If the text mentions a book, unit or page, create a "resource" block and put only its reference in the resource fields. Never quote, copy, or paraphrase book pages. Do not put book text in "content". Do not invent missing reference details or links; use empty strings when unavailable.
 Resource links, when explicitly provided, must use http or https.
-Do not add, remove or rewrite the teacher's ideas. Only organize them into blocks.
 If a duration is not stated, use 0.`;
+
+function sanitizeImportedContent(raw) {
+  const content = sanitizeBlockHtml(raw, IMPORT_CONTENT_TAGS);
+  if (!content || /<(p|ul|ol)\b/i.test(content)) return content;
+  return `<p>${content}</p>`;
+}
 
 function normalizeImportedBlocks(rawBlocks) {
   if (!Array.isArray(rawBlocks)) return [];
@@ -47,7 +57,7 @@ function normalizeImportedBlocks(rawBlocks) {
         id: crypto.randomUUID(),
         type,
         label: typeof b.label === 'string' ? stripHtml(b.label).slice(0, 60) : '',
-        content: type === 'resource' ? '' : sanitizeBlockHtml(b.content),
+        content: type === 'resource' ? '' : sanitizeImportedContent(b.content),
         durationMin: Number.isFinite(duration) && duration >= 0 ? Math.round(duration) : 0,
       };
       if (type === 'resource') block.resource = normalizeResource(b.resource);

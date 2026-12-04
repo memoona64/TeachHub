@@ -75,7 +75,7 @@ export function getResourceBlocksValidationError(blocks = []) {
   return '';
 }
 
-const HTML_TAG_PATTERN = /<\/?(p|br|strong|em|u|h2|h3|ul|ol|li|a)\b/i;
+const HTML_TAG_PATTERN = /<\/?(p|br|strong|em|u|h1|h2|h3|ul|ol|li|a)\b/i;
 
 export function normalizeBlockContentToHtml(raw) {
   if (!raw || typeof raw !== 'string') return '';
@@ -112,7 +112,7 @@ export function sanitizeBlockHtmlForView(raw) {
   });
 
   const clean = DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li', 'a'],
+    ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'a'],
     ALLOWED_ATTR: ['href', 'rel', 'target'],
     ALLOW_DATA_ATTR: false,
   });

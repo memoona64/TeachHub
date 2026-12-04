@@ -1,11 +1,11 @@
 const sanitizeHtml = require('sanitize-html');
 
-const ALLOWED_HTML_TAGS = ['p', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li', 'a'];
+const ALLOWED_HTML_TAGS = ['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'a'];
 
-function sanitizeBlockHtml(raw) {
+function sanitizeBlockHtml(raw, allowedTags = ALLOWED_HTML_TAGS) {
   if (!raw) return '';
   return sanitizeHtml(String(raw), {
-    allowedTags: ALLOWED_HTML_TAGS,
+    allowedTags,
     allowedAttributes: {
       a: ['href', 'rel', 'target'],
     },

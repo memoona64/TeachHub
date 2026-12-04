@@ -1,8 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Edit3, Loader2, Trash2 } from 'lucide-react';
 import api from '../api';
-import { RichTextBlockEditor } from '../components/BlockEditor';
+import {
+  RichTextBlockEditor,
+  WorksheetAttachmentControl,
+} from '../components/BlockEditor';
 import ResourceBlock, { ResourceFields } from '../components/blocks/ResourceBlock';
 import { Button, Card, Input, Pill, useToast } from '../components/ui';
 import {
@@ -13,8 +16,15 @@ import {
   normalizeBlockContentToHtml,
   sanitizeBlockHtmlForView,
 } from '../constants/playbooks';
+import { uploadQueuedWorksheetFiles } from '../utils/worksheetAttachments';
 
 const MAX_PLAN_CHARS = 8000;
+
+function createBlockId() {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 const STEPS = [
   { number: 1, label: 'Add your plan' },
@@ -46,12 +56,46 @@ export default function ImportPlan() {
   // Step 2 fields (AI draft blocks)
   const [blocks, setBlocks] = useState([]);
   const [editingIndex, setEditingIndex] = useState(null);
+  const [attachmentConfig, setAttachmentConfig] = useState({
+    loading: true,
+    configured: false,
+    error: '',
+  });
+  const [queuedAttachments, setQueuedAttachments] = useState({});
+  const [attachmentErrors, setAttachmentErrors] = useState({});
 
   // Step 3 fields
   const [visibility, setVisibility] = useState('private');
   const [saving, setSaving] = useState(false);
   const [savingForEditor, setSavingForEditor] = useState(false);
+  const [savedPlaybookId, setSavedPlaybookId] = useState(null);
   const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    api.get('/playbooks/attachments/config')
+      .then((response) => {
+        if (active) {
+          setAttachmentConfig({
+            loading: false,
+            configured: Boolean(response.data?.configured),
+            error: '',
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAttachmentConfig({
+            loading: false,
+            configured: false,
+            error: 'Unable to check file attachment settings. Reload to try again.',
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function uploadPlanFile(file) {
     if (!file) return;
@@ -122,7 +166,12 @@ export default function ImportPlan() {
         setConvertError('No blocks could be created from this text. Please add more detail.');
         return;
       }
-      setBlocks(draftedBlocks);
+      setBlocks(
+        draftedBlocks.map((block) => ({
+          ...block,
+          id: typeof block.id === 'string' && block.id ? block.id : createBlockId(),
+        }))
+      );
       setEditingIndex(null);
       setStep(2);
     } catch (err) {
@@ -136,13 +185,41 @@ export default function ImportPlan() {
 
   function updateDraftBlock(index, patch) {
     setSaveError('');
+    if (patch.type && !['activity', 'resource'].includes(patch.type)) {
+      const blockId = blocks[index]?.id;
+      if (blockId) {
+        setQueuedAttachments((current) => {
+          const next = { ...current };
+          delete next[blockId];
+          return next;
+        });
+        setAttachmentErrors((current) => {
+          const next = { ...current };
+          delete next[blockId];
+          return next;
+        });
+      }
+    }
     setBlocks((prev) =>
       prev.map((block, idx) => (idx === index ? { ...block, ...patch } : block))
     );
   }
 
   function removeDraftBlock(index) {
+    const blockId = blocks[index]?.id;
     setBlocks((prev) => prev.filter((_, idx) => idx !== index));
+    if (blockId) {
+      setQueuedAttachments((current) => {
+        const next = { ...current };
+        delete next[blockId];
+        return next;
+      });
+      setAttachmentErrors((current) => {
+        const next = { ...current };
+        delete next[blockId];
+        return next;
+      });
+    }
     if (editingIndex === index) {
       setEditingIndex(null);
     } else if (editingIndex !== null && editingIndex > index) {
@@ -162,6 +239,45 @@ export default function ImportPlan() {
     setStep(3);
   }
 
+  async function uploadPendingAttachments(playbookId) {
+    const eligibleBlockIds = new Set(
+      blocks
+        .filter((block) => ['activity', 'resource'].includes(block.type))
+        .map((block) => block.id)
+    );
+    const pending = Object.fromEntries(
+      Object.entries(queuedAttachments).filter(([blockId]) =>
+        eligibleBlockIds.has(blockId)
+      )
+    );
+    const { uploaded, failed } = await uploadQueuedWorksheetFiles(
+      playbookId,
+      pending,
+      attachmentConfig
+    );
+    if (uploaded.length > 0) {
+      const uploadedIds = new Set(uploaded.map((item) => item.blockId));
+      setBlocks((current) =>
+        current.map((block) => {
+          const uploadedAttachment = uploaded.find((item) => item.blockId === block.id);
+          return uploadedAttachment
+            ? { ...block, attachment: uploadedAttachment.attachment }
+            : block;
+        })
+      );
+      setQueuedAttachments((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([blockId]) => !uploadedIds.has(blockId))
+        )
+      );
+    }
+
+    setAttachmentErrors(
+      Object.fromEntries(failed.map(({ blockId, error }) => [blockId, error]))
+    );
+    return failed;
+  }
+
   async function handleSavePlaybook(e, openEditor = false) {
     e.preventDefault();
     setSaveError('');
@@ -175,19 +291,50 @@ export default function ImportPlan() {
     setSavingForEditor(openEditor);
 
     try {
-      const res = await api.post('/playbooks', {
+      const payload = {
         title: title.trim(),
         subject: subject.trim(),
         gradeLevel: gradeLevel.trim(),
         visibility,
         ownContentConfirmed,
         blocks,
-      });
-      const createdId = res.data?.playbook?._id;
+      };
+      let playbookId = savedPlaybookId;
+      if (playbookId) {
+        await api.put(`/playbooks/${playbookId}`, payload);
+      } else {
+        const res = await api.post('/playbooks', payload);
+        playbookId = res.data?.playbook?._id;
+        if (playbookId) setSavedPlaybookId(playbookId);
+      }
+
+      if (!playbookId && Object.keys(queuedAttachments).length > 0) {
+        setAttachmentErrors(
+          Object.fromEntries(
+            Object.keys(queuedAttachments).map((blockId) => [
+              blockId,
+              'The playbook was saved, but its ID was unavailable for worksheet upload.',
+            ])
+          )
+        );
+        setSaveError('Playbook was saved, but worksheet uploads could not start.');
+        return;
+      }
+
+      const failedUploads = playbookId
+        ? await uploadPendingAttachments(playbookId)
+        : [];
+      if (failedUploads.length > 0) {
+        setSaveError(
+          'Playbook was saved, but one or more worksheet uploads failed. Review the per-file errors and save again to retry.'
+        );
+        return;
+      }
+
       showToast('Playbook saved.', 'success');
       navigate(
-        createdId
-          ? `/playbooks/${createdId}${openEditor ? '/edit' : ''}`
+        playbookId
+          ? `/playbooks/${playbookId}${openEditor ? '/edit' : ''}`
           : '/my-playbooks'
       );
     } catch (err) {
@@ -621,6 +768,42 @@ export default function ImportPlan() {
                         />
                       )
                     )}
+
+                    {['activity', 'resource'].includes(block.type) && (
+                      <WorksheetAttachmentControl
+                        playbookId={savedPlaybookId}
+                        block={block}
+                        attachmentConfig={attachmentConfig}
+                        queuedFile={queuedAttachments[block.id]}
+                        queueError={attachmentErrors[block.id]}
+                        onQueueFile={(file) => {
+                          setQueuedAttachments((current) => ({
+                            ...current,
+                            [block.id]: file,
+                          }));
+                          setAttachmentErrors((current) => {
+                            const next = { ...current };
+                            delete next[block.id];
+                            return next;
+                          });
+                        }}
+                        onRemoveQueuedFile={() => {
+                          setQueuedAttachments((current) => {
+                            const next = { ...current };
+                            delete next[block.id];
+                            return next;
+                          });
+                          setAttachmentErrors((current) => {
+                            const next = { ...current };
+                            delete next[block.id];
+                            return next;
+                          });
+                        }}
+                        onAttachmentChange={(attachment) =>
+                          updateDraftBlock(index, { attachment })
+                        }
+                      />
+                    )}
                   </Card>
                 );
               })}
@@ -628,7 +811,7 @@ export default function ImportPlan() {
           )}
 
           <p className="text-sm text-[var(--muted)]">
-            You can attach your own worksheets to Activity blocks after saving.
+            You can attach your own worksheets to Activity and Resource blocks here or after saving.
           </p>
 
           {saveError && (
@@ -712,6 +895,12 @@ export default function ImportPlan() {
                 {saveError}
               </div>
             )}
+
+            {Object.entries(attachmentErrors).map(([blockId, error]) => (
+              <p key={blockId} role="alert" className="text-sm text-[var(--error)]">
+                Worksheet "{queuedAttachments[blockId]?.name || 'file'}" could not be uploaded: {error}
+              </p>
+            ))}
 
             <div className="flex items-center justify-between gap-3 pt-2">
               <Button variant="secondary" onClick={() => setStep(2)}>

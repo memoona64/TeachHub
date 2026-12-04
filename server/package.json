@@ -24,6 +24,6 @@
     "sanitize-html": "^2.18.2"
   },
   "engines": {
-    "node": ">=22.23.2"
+    "node": ">=20"
   }
 }

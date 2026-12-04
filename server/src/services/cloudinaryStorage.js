@@ -33,7 +33,9 @@ function collectAttachments(blocks = []) {
 }
 
 function getResourceType(attachment) {
-  return attachment.mime?.startsWith('image/') ? 'image' : 'raw';
+  return attachment.mime === 'application/pdf' || attachment.mime?.startsWith('image/')
+    ? 'image'
+    : 'raw';
 }
 
 function uploadBuffer(buffer, options = {}) {
@@ -44,14 +46,16 @@ function uploadBuffer(buffer, options = {}) {
     return Promise.reject(error);
   }
 
+  const { mime, ...uploadOptions } = options;
+
   return new Promise((resolve, reject) => {
     const stream = client.uploader.upload_stream(
       {
         folder: 'teachhub',
-        resource_type: 'auto',
+        resource_type: getResourceType({ mime }),
         use_filename: true,
         unique_filename: true,
-        ...options,
+        ...uploadOptions,
       },
       (error, result) => {
         if (error) {

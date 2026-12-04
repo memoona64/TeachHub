@@ -10,11 +10,21 @@ const agentRoutes = require('./routes/agents');
 const pullRequestRoutes = require('./routes/pullRequests');
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      const allowedOrigins = (process.env.CLIENT_URL || '')
+        .split(',')
+        .map((value) => value.trim().replace(/\/+$/, ''))
+        .filter(Boolean);
+      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ''))) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
@@ -32,15 +42,24 @@ app.use('/api/pull-requests', pullRequestRoutes);
 const PORT = process.env.PORT || 5000;
 
 async function start() {
-  try {
-    await connectDB();
-    app.listen(PORT, () => {
-      console.log(`TeachHub server listening on port ${PORT}`);
-    });
-  } catch (err) {
-    console.error('Failed to start server:', err.message);
-    process.exit(1);
+  if (!process.env.MONGO_URI) {
+    console.error('MONGO_URI is missing; database-backed requests will be unavailable.');
+  } else {
+    try {
+      await connectDB();
+    } catch (err) {
+      console.error('Failed to connect to MongoDB:', err.message);
+      process.exit(1);
+    }
   }
+
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is missing; authentication will be unavailable.');
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`TeachHub server listening on port ${PORT}`);
+  });
 }
 
 if (require.main === module) {

@@ -10,6 +10,7 @@ import {
   getResourceBlocksValidationError,
   getTotalDurationMin,
 } from '../constants/playbooks';
+import { uploadQueuedWorksheetFiles } from '../utils/worksheetAttachments';
 
 export default function PlaybookEditor() {
   const { id } = useParams();
@@ -27,6 +28,9 @@ export default function PlaybookEditor() {
   });
   const [saveError, setSaveError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [savedPlaybookId, setSavedPlaybookId] = useState(null);
+  const [queuedAttachments, setQueuedAttachments] = useState({});
+  const [attachmentErrors, setAttachmentErrors] = useState({});
 
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState(user?.subject || '');
@@ -111,6 +115,65 @@ export default function PlaybookEditor() {
     setSaveStatus('Draft');
   }, []);
 
+  function handleBlocksChange(nextBlocks) {
+    const eligibleBlockIds = new Set(
+      nextBlocks
+        .filter((block) => ['activity', 'resource'].includes(block.type))
+        .map((block) => block.id)
+    );
+    setQueuedAttachments((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([blockId]) => eligibleBlockIds.has(blockId))
+      )
+    );
+    setAttachmentErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([blockId]) => eligibleBlockIds.has(blockId))
+      )
+    );
+    markDirty();
+    setBlocks(nextBlocks);
+  }
+
+  async function uploadPendingAttachments(playbookId) {
+    const eligibleBlockIds = new Set(
+      blocks
+        .filter((block) => ['activity', 'resource'].includes(block.type))
+        .map((block) => block.id)
+    );
+    const pending = Object.fromEntries(
+      Object.entries(queuedAttachments).filter(([blockId]) =>
+        eligibleBlockIds.has(blockId)
+      )
+    );
+    const { uploaded, failed } = await uploadQueuedWorksheetFiles(
+      playbookId,
+      pending,
+      attachmentConfig
+    );
+    if (uploaded.length > 0) {
+      const uploadedIds = new Set(uploaded.map((item) => item.blockId));
+      setBlocks((current) =>
+        current.map((block) => {
+          const uploadedAttachment = uploaded.find((item) => item.blockId === block.id);
+          return uploadedAttachment
+            ? { ...block, attachment: uploadedAttachment.attachment }
+            : block;
+        })
+      );
+      setQueuedAttachments((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([blockId]) => !uploadedIds.has(blockId))
+        )
+      );
+    }
+
+    setAttachmentErrors(
+      Object.fromEntries(failed.map(({ blockId, error }) => [blockId, error]))
+    );
+    return failed.length === 0;
+  }
+
   const buildPayload = useCallback(
     () => ({
       title: title.trim(),
@@ -175,18 +238,32 @@ export default function PlaybookEditor() {
     setSubmitting(true);
     setSaveStatus('Saving...');
     try {
-      if (isEditing) {
-        await api.put(`/playbooks/${id}`, buildPayload());
+      let playbookId = id || savedPlaybookId;
+      if (playbookId) {
+        await api.put(`/playbooks/${playbookId}`, buildPayload());
         hasEditedRef.current = false;
-        setSaveStatus('Saved');
-        showToast('Playbook saved.', 'success');
-        navigate(`/playbooks/${id}`);
       } else {
         const res = await api.post('/playbooks', buildPayload());
-        const createdId = res.data.playbook?._id;
-        showToast('Playbook created.', 'success');
-        navigate(createdId ? `/playbooks/${createdId}` : '/my-playbooks');
+        playbookId = res.data.playbook?._id;
+        if (playbookId) setSavedPlaybookId(playbookId);
       }
+      hasEditedRef.current = false;
+
+      if (!playbookId && Object.keys(queuedAttachments).length > 0) {
+        setSaveStatus('Saved');
+        setSaveError('Playbook was saved, but worksheet uploads could not start because its ID was missing.');
+        return;
+      }
+
+      if (playbookId && !(await uploadPendingAttachments(playbookId))) {
+        setSaveStatus('Saved');
+        setSaveError('Playbook was saved, but one or more worksheet uploads failed. Review the per-file errors and save again to retry.');
+        return;
+      }
+
+      setSaveStatus('Saved');
+      showToast(isEditing || savedPlaybookId ? 'Playbook saved.' : 'Playbook created.', 'success');
+      navigate(playbookId ? `/playbooks/${playbookId}` : '/my-playbooks');
     } catch (err) {
       setSaveStatus('Draft');
       setSaveError(err.response?.data?.error || 'Unable to save playbook.');
@@ -227,16 +304,18 @@ export default function PlaybookEditor() {
   }
 
   const totalDuration = getTotalDurationMin(blocks);
+  const persistedPlaybookId = id || savedPlaybookId;
+  const hasSavedPlaybook = Boolean(persistedPlaybookId);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to={isEditing ? `/playbooks/${id}` : '/my-playbooks'}
+          to={hasSavedPlaybook ? `/playbooks/${persistedPlaybookId}` : '/my-playbooks'}
           className="inline-flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--text)] min-h-[44px]"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          {isEditing ? 'Back to playbook' : 'Back to My playbooks'}
+          {hasSavedPlaybook ? 'Back to playbook' : 'Back to My playbooks'}
         </Link>
 
         <div className="flex items-center gap-2">
@@ -250,7 +329,7 @@ export default function PlaybookEditor() {
       </div>
 
       <div className="space-y-1">
-        <h1>{isEditing ? 'Edit playbook' : 'New playbook'}</h1>
+        <h1>{hasSavedPlaybook ? 'Edit playbook' : 'New playbook'}</h1>
         <p className="text-[15px] text-[var(--muted)]">
           Total duration: {totalDuration} min
         </p>
@@ -372,12 +451,31 @@ export default function PlaybookEditor() {
 
       <BlockEditor
         blocks={blocks}
-        playbookId={isEditing ? id : null}
+        playbookId={id || savedPlaybookId}
         attachmentConfig={attachmentConfig}
-        onChange={(nextBlocks) => {
-          markDirty();
-          setBlocks(nextBlocks);
+        queuedAttachments={queuedAttachments}
+        attachmentErrors={attachmentErrors}
+        onQueueAttachment={(blockId, file) => {
+          setQueuedAttachments((current) => ({ ...current, [blockId]: file }));
+          setAttachmentErrors((current) => {
+            const next = { ...current };
+            delete next[blockId];
+            return next;
+          });
         }}
+        onRemoveQueuedAttachment={(blockId) => {
+          setQueuedAttachments((current) => {
+            const next = { ...current };
+            delete next[blockId];
+            return next;
+          });
+          setAttachmentErrors((current) => {
+            const next = { ...current };
+            delete next[blockId];
+            return next;
+          });
+        }}
+        onChange={handleBlocksChange}
       />
 
       {saveError && (
@@ -390,7 +488,7 @@ export default function PlaybookEditor() {
       )}
 
       <div className="flex items-center justify-end gap-3 pt-2">
-        <Link to={isEditing ? `/playbooks/${id}` : '/my-playbooks'}>
+        <Link to={hasSavedPlaybook ? `/playbooks/${persistedPlaybookId}` : '/my-playbooks'}>
           <Button variant="secondary">Cancel</Button>
         </Link>
         <Button type="submit" variant="primary" loading={submitting}>
