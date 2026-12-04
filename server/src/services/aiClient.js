@@ -22,6 +22,27 @@ function parseJsonStrict(raw) {
   return JSON.parse(cleaned);
 }
 
+function getSafeDiagnosticValue(value) {
+  if (value === undefined || value === null) return '';
+  const text = String(value);
+  return /^[a-zA-Z0-9_.-]{1,40}$/.test(text) ? text : '';
+}
+
+function logProviderFailure(err, provider) {
+  const status = getSafeDiagnosticValue(err?.status || err?.statusCode || err?.cause?.status);
+  const code = getSafeDiagnosticValue(err?.code || err?.cause?.code);
+  const type = getSafeDiagnosticValue(err?.name);
+  const details = [
+    status && `status=${status}`,
+    code && `code=${code}`,
+    type && `type=${type}`,
+  ].filter(Boolean);
+
+  console.error(
+    `[AI] ${provider} provider request failed${details.length ? ` (${details.join(', ')})` : ''}.`
+  );
+}
+
 function mapProviderError(err, provider) {
   const status = err?.status || err?.code;
   const message = String(err?.message || '');
@@ -112,6 +133,7 @@ async function callProvider(provider, systemPrompt, userContent) {
     const result = await response.json();
     return result?.choices?.[0]?.message?.content || '';
   } catch (err) {
+    logProviderFailure(err, provider.name);
     throw mapProviderError(err, provider.name);
   }
 }
